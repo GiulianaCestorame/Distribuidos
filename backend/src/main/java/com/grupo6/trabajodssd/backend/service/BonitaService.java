@@ -1,0 +1,127 @@
+package com.grupo6.trabajodssd.backend.service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.http.*;
+import org.springframework.stereotype.Service;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.RestTemplate;
+import java.util.List;
+
+@Service
+public class BonitaService {
+
+    private final String BONITA_URL = "http://localhost:8080/bonita";
+    private final RestTemplate rest = new RestTemplate();
+    private final ObjectMapper json = new ObjectMapper();
+
+
+    public HttpHeaders login(String username, String password) throws Exception {
+        ResponseEntity<String> response = rest.postForEntity(BONITA_URL + "/loginservice", crearBodyLogin(username, password), String.class);
+        return extraerToken(response);
+    }
+
+    public String iniciarProceso(HttpHeaders auth, String processName) throws Exception {
+        String processId = obtenerIdProceso(auth, processName);
+        return instanciarProceso(auth, processId);
+    }
+
+    public void completarTarea(HttpHeaders auth, String caseId, String taskName, String username) throws Exception {
+        String taskId = buscarIdTarea(auth, caseId, taskName);
+        String userId = buscarIdUsuario(auth, username);
+
+        asignarTarea(auth, taskId, userId);
+        ejecutarTarea(auth, taskId);
+    }
+
+    public void logout(HttpHeaders auth) {
+        try {
+            String url = BONITA_URL + "/logoutservice";
+            rest.exchange(url, HttpMethod.GET, new HttpEntity<>(auth), String.class);
+        } catch (Exception e) {
+            System.out.println("No se pudo cerrar la sesión de Bonita: " + e.getMessage());
+        }
+    }
+
+    public void actualizarVariableProceso(HttpHeaders auth, String caseId, String nombreVariable, String valor, String tipoJava) {
+        String url = BONITA_URL + "/API/bpm/caseVariable/" + caseId + "/" + nombreVariable;
+
+        String body = "{\"type\":\"" + tipoJava + "\", \"value\":\"" + valor + "\"}";
+
+        rest.exchange(url, HttpMethod.PUT, new HttpEntity<>(body, auth), String.class);
+    }
+
+    // =========================================================
+    // MÉTODOS PRIVADOS
+    // =========================================================
+
+    private HttpEntity<MultiValueMap<String, String>> crearBodyLogin(String user, String pass) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+        MultiValueMap<String, String> body = new LinkedMultiValueMap<>();
+        body.add("username", user);
+        body.add("password", pass);
+        body.add("redirect", "false");
+        return new HttpEntity<>(body, headers);
+    }
+
+    private HttpHeaders extraerToken(ResponseEntity<String> response) throws Exception {
+        if (response.getStatusCode() != HttpStatus.OK && response.getStatusCode() != HttpStatus.NO_CONTENT) {
+            throw new Exception("Error de login en Bonita.");
+        }
+        String apiToken = "";
+        List<String> cookies = response.getHeaders().get(HttpHeaders.SET_COOKIE);
+        if (cookies != null) {
+            for (String c : cookies) {
+                if (c.contains("X-Bonita-API-Token")) {
+                    apiToken = c.split(";")[0].split("=")[1];
+                }
+            }
+        }
+        HttpHeaders auth = new HttpHeaders();
+        auth.setContentType(MediaType.APPLICATION_JSON);
+        if (cookies != null) auth.addAll(HttpHeaders.COOKIE, cookies);
+        auth.set("X-Bonita-API-Token", apiToken);
+        return auth;
+    }
+
+    private String obtenerIdProceso(HttpHeaders auth, String processName) throws Exception {
+        String url = BONITA_URL + "/API/bpm/process?s=" + processName;
+        ResponseEntity<String> res = rest.exchange(url, HttpMethod.GET, new HttpEntity<>(auth), String.class);
+        return json.readTree(res.getBody()).get(0).get("id").asText();
+    }
+
+    private String instanciarProceso(HttpHeaders auth, String processId) throws Exception {
+        String url = BONITA_URL + "/API/bpm/process/" + processId + "/instantiation";
+        ResponseEntity<String> res = rest.postForEntity(url, new HttpEntity<>("{}", auth), String.class);
+        return json.readTree(res.getBody()).get("caseId").asText();
+    }
+
+    private String buscarIdTarea(HttpHeaders auth, String caseId, String taskName) throws Exception {
+        String url = BONITA_URL + "/API/bpm/humanTask?f=caseId=" + caseId + "&f=name=" + taskName;
+        for (int i = 0; i < 3; i++) {
+            ResponseEntity<String> res = rest.exchange(url, HttpMethod.GET, new HttpEntity<>(auth), String.class);
+            JsonNode root = json.readTree(res.getBody());
+            if (!root.isEmpty()) return root.get(0).get("id").asText();
+            Thread.sleep(500);
+        }
+        throw new Exception("Tarea no encontrada");
+    }
+
+    private String buscarIdUsuario(HttpHeaders auth, String username) throws Exception {
+        String url = BONITA_URL + "/API/identity/user?f=userName=" + username;
+        ResponseEntity<String> res = rest.exchange(url, HttpMethod.GET, new HttpEntity<>(auth), String.class);
+        return json.readTree(res.getBody()).get(0).get("id").asText();
+    }
+
+    private void asignarTarea(HttpHeaders auth, String taskId, String userId) {
+        String url = BONITA_URL + "/API/bpm/humanTask/" + taskId;
+        rest.exchange(url, HttpMethod.PUT, new HttpEntity<>("{\"assigned_id\":\"" + userId + "\"}", auth), String.class);
+    }
+
+    private void ejecutarTarea(HttpHeaders auth, String taskId) {
+        String url = BONITA_URL + "/API/bpm/userTask/" + taskId + "/execution";
+        rest.postForEntity(url, new HttpEntity<>("{}", auth), String.class);
+    }
+}
