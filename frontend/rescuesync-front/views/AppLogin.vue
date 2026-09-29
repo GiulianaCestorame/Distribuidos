@@ -1,3 +1,6 @@
+<script setup>
+</script>
+
 <template>
   <main class="login-shell">
     <section class="login-layout" aria-label="Acceso a RescueSync">
@@ -40,6 +43,7 @@
           <p class="form-intro">Accede para continuar con la coordinación de ayuda.</p>
 
           <form class="login-form">
+
             <div class="form-group">
               <label for="email">Correo electrónico</label>
               <input
