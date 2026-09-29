@@ -1,4 +1,35 @@
 <script setup>
+import { ref } from 'vue'
+
+const email = ref(''); 
+const password = ref('');
+
+const isLoading = ref(false) // Para crearle un estado al proceso del Login
+const errorMessage = ref('')
+
+// Función para manejar el Login
+const handleLogin = async () => {
+  isLoading.value = true // Comienza el proceso del Login
+  errorMessage.value = ''
+
+  try {
+    // Mock de una llamada al Backend
+    await new Promise(resolve => setTimeout(resolve, 1000))
+    
+    // Debug
+    console.log('Enviando al backend: ', {
+      email: email.value, 
+      contra: password.value
+    })
+
+    console.log('Login exitoso.')
+
+  } catch (error) {
+    errorMessage.value = error.message || 'Error al iniciar sesión.'
+  } finally {
+    isLoading.value = false // Termina el proceso del Login
+  }
+}
 </script>
 
 <template>
@@ -42,17 +73,19 @@
           <h2 id="login-title">Inicia sesión</h2>
           <p class="form-intro">Accede para continuar con la coordinación de ayuda.</p>
 
-          <form class="login-form">
+          <form class="login-form" @submit.prevent="handleLogin">
 
             <div class="form-group">
               <label for="email">Correo electrónico</label>
               <input
                 id="email"
+                v-model="email"
                 name="email"
                 type="email"
                 autocomplete="username"
                 placeholder="nombre@organizacion.org"
                 required
+                :disabled="isLoading"
               >
             </div>
 
@@ -60,15 +93,24 @@
               <label for="password">Contraseña</label>
               <input
                 id="password"
+                v-model="password"
                 name="password"
                 type="password"
                 autocomplete="current-password"
                 placeholder="Introduce tu contraseña"
                 required
+                :disabled="isLoading"
               >
             </div>
 
-            <button class="login-button" type="submit">Entrar al portal <span aria-hidden="true">→</span></button>
+            <p v-if="errorMessage" style="color: #8e3d32; font-size: 12px; margin: 0;">
+              {{ errorMessage }}
+            </p>
+
+            <button class="login-button" type="submit" :disabled="isLoading">
+              {{ isLoading ? 'Autenticando...' : 'Entrar al portal' }}
+              <span v-if="!isLoading" aria-hidden="true">→</span>
+            </button>
           </form>
 
           <div class="security-note">
