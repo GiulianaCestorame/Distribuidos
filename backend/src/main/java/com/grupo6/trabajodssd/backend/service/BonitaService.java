@@ -2,6 +2,7 @@ package com.grupo6.trabajodssd.backend.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.log4j.Log4j2;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
@@ -10,6 +11,7 @@ import org.springframework.web.client.RestTemplate;
 import java.util.List;
 
 @Service
+@Log4j2
 public class BonitaService {
 
     private final String BONITA_URL = "http://localhost:8080/bonita";
@@ -50,6 +52,25 @@ public class BonitaService {
         String body = "{\"type\":\"" + tipoJava + "\", \"value\":\"" + valor + "\"}";
 
         rest.exchange(url, HttpMethod.PUT, new HttpEntity<>(body, auth), String.class);
+    }
+
+    public void completarTareaCoordinador(String caseId, String taskName) throws Exception {
+        if (caseId == null || caseId.trim().isEmpty()) {
+            log.warn("No se puede avanzar la tarea '{}' en Bonita porque el caseId es nulo.", taskName);
+            return;
+        }
+
+        HttpHeaders auth = null;
+        try {
+            log.info("Iniciando sesión en Bonita para avanzar la tarea '{}' en el caso {}", taskName, caseId);
+            auth = login("john.coord", "1234");
+            completarTarea(auth, caseId, taskName, "john.coord");
+            log.info("Tarea '{}' completada exitosamente en Bonita para el caso {}", taskName, caseId);
+        } finally {
+            if (auth != null) {
+                logout(auth);
+            }
+        }
     }
 
     // =========================================================
