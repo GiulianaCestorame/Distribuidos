@@ -27,26 +27,31 @@ const routes = [
     path: '/ong',
     name: 'panel-ong',
     component: PanelPrincipalONG,
+    meta: { requiresAuth: true, rolesPermitidos: ['ONG'] },
   },
   {
     path: '/ong/notificaciones',
     name: 'notificaciones-ong',
     component: Notificaciones,
+    meta: { requiresAuth: true, rolesPermitidos: ['ONG'] },
   },
   {
     path: '/ong/inventario',
     name: 'inventario-ong',
     component: GestionInventario,
+    meta: { requiresAuth: true, rolesPermitidos: ['ONG'] },
   },
   {
     path: '/ong/ofertas/nueva',
     name: 'nueva-oferta-ong',
     component: FormularioOferta,
+    meta: { requiresAuth: true, rolesPermitidos: ['ONG'] },
   },
   {
     path: '/ong/ofertas',
     name: 'edicion-ofertas-ong',
     component: EdicionOfertas,
+    meta: { requiresAuth: true, rolesPermitidos: ['ONG'] },
   },
 ]
 
@@ -56,3 +61,29 @@ export const router = createRouter({
 })
 
 export default router
+
+// CONTROL DE LAS RUTAS
+
+router.beforeEach((to, from, next) => {
+  // PROVISORIO: Leer los datos Mock que se guardan al submittear el Login.
+  const token = localStorage.getItem('auth_token') // Indica si el usuario está autenticado
+  const userRole = localStorage.getItem('user_role')
+
+  // CASO 1: Si la ruta requiere estar autenticado, y el usuario no lo está...
+  if (to.meta.requiresAuth && !token) return next({ name: 'login' }) // Regresarlo a la view de Login.
+
+  // CASO 2: Si el usuario está autenticado, y quiere ir al Login...
+  if (to.name == 'login' && token) {
+    if (userRole == 'ONG') return next({ name: "panel-ong" })
+  }
+
+  // CASO 3: Si la ruta requiere de un rol en específico...
+  if (to.meta.rolesPermitidos && !to.meta.rolesPermitidos.includes(userRole)) {
+    if (userRole === 'ONG') return next({ name: 'panel-ong' }) // Redirigir al usuario con rol ONG a la página que puede ver.
+    localStorage.clear()
+    return next({ name: 'login' })
+  }
+
+  // CASO DEFAULT: Si cumple con todas las reglas, entonces permitirle navegar sin problemas.
+  next()
+})

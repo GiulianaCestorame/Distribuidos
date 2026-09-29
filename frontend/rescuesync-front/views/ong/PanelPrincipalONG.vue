@@ -1,4 +1,14 @@
 <script setup>
+import { useRouter } from 'vue-router'
+
+const router = useRouter()
+
+// PROVISORIO: Esta función limpia todo dato que se tenga del usuario (auth_token, user_role)
+function logout() {
+	localStorage.clear()
+	router.push("/")
+}
+
 const actions = [
 	{
 		to: '/ong/ofertas/nueva',
@@ -38,10 +48,9 @@ const actions = [
 <template>
 	<main class="ong-dashboard">
 		<header class="topbar">
-			<RouterLink class="brand-lockup" to="/" aria-label="RescueSync, volver al acceso">
-				<span class="brand-mark" aria-hidden="true">R</span>
-				<span>RescueSync</span>
-			</RouterLink>
+			<button class="logout-button" @click="logout" aria-label="Cerrar sesión">
+				Cerrar sesión
+			</button>
 		</header>
 
 		<div class="page-content">
@@ -70,13 +79,28 @@ const actions = [
 				</div>
 			</section>
 
-			<footer class="page-footer"><RouterLink to="/" class="back-link"><span aria-hidden="true">←</span> Volver al acceso</RouterLink><span>RescueSync <span aria-hidden="true">·</span> Coordinación de ayuda</span></footer>
 		</div>
 	</main>
 </template>
 
 <style scoped>
 :global(body) { margin: 0; }
+
+.logout-button {
+  margin-left: auto; /* Empuja el botón hacia la derecha */
+  background: none;
+  border: 1px solid #ccd6cd;
+  padding: 8px 12px;
+  border-radius: 4px;
+  color: var(--forest);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.logout-button:hover {
+  background: #eff3ee;
+}
 .ong-dashboard, .ong-dashboard * { box-sizing: border-box; }
 .ong-dashboard { --ink: #1b2b26; --muted: #718078; --forest: #173b32; --signal: #dfa04a; min-height: 100vh; color: var(--ink); background-color: #f0f2ee; background-image: radial-gradient(#c5cdc6 .65px, transparent .65px); background-size: 14px 14px; font-family: "Aptos", "Segoe UI", sans-serif; }
 .topbar { height: 68px; padding: 0 max(28px, calc((100vw - 1120px) / 2)); display: flex; align-items: center; gap: 24px; border-bottom: 1px solid #dce2dc; background: #fffefa; }.brand-lockup { display: inline-flex; align-items: center; gap: 10px; color: var(--forest); font-size: 15px; font-weight: 750; text-decoration: none; }.brand-mark { width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid #dfa04a99; color: #bb7c2f; font-family: Georgia, serif; font-size: 20px; }.topbar-context { margin-left: auto; color: #66766d; font-size: 11px; font-weight: 650; }.status-dot { width: 7px; height: 7px; display: inline-block; border-radius: 50%; background: #4b956b; box-shadow: 0 0 0 4px #4b956b1c; }.avatar-button { width: 31px; height: 31px; border: 1px solid #ccd6cd; border-radius: 50%; color: var(--forest); background: #eff3ee; font-size: 9px; font-weight: 750; }

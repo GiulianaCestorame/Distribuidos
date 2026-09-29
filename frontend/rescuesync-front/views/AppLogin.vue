@@ -1,28 +1,45 @@
 <script setup>
 import { ref } from 'vue'
+import { useRouter } from 'vue-router'
+
+const router = useRouter()
+
+// VARIABLES QUE SE UTILIZAN EN EL FORMULARIO
 
 const email = ref(''); 
 const password = ref('');
-
 const isLoading = ref(false) // Para crearle un estado al proceso del Login
 const errorMessage = ref('')
 
-// Función para manejar el Login
 const handleLogin = async () => {
   isLoading.value = true // Comienza el proceso del Login
   errorMessage.value = ''
 
+  // PROVISORIO: Asumo que el usuario que se quiere registrar es una ONG.
+  let rolUsuario = 'ONG'
+
   try {
-    // Mock de una llamada al Backend
+    // PROVISORIO: Simulo una llamada al Backend
     await new Promise(resolve => setTimeout(resolve, 1000))
     
-    // Debug
+    // PROVISORIO: Simular que se guarda el token JWT, y que se persiste el rol del usuario en la sesión.
+    localStorage.setItem('auth_token', 'mock-jwt')
+    localStorage.setItem('user_role', rolUsuario)
+
+    // DEBUG
     console.log('Enviando al backend: ', {
       email: email.value, 
       contra: password.value
     })
 
     console.log('Login exitoso.')
+
+    // PROVISORIO: Si el usuario tiene rol ONG, entonces lo enviamos a la view 'panel-ong'
+    if (rolUsuario === 'ONG') {
+      router.push({ name: 'panel-ong' })
+    } else {
+      router.go(0)
+    }
 
   } catch (error) {
     errorMessage.value = error.message || 'Error al iniciar sesión.'
