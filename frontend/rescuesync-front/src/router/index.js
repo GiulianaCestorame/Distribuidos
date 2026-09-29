@@ -17,41 +17,43 @@ const routes = [
     path: '/municipalidad/emergencias/nueva',
     name: 'alta-emergencia',
     component: AltaEmergenciaView,
+    meta: { requiresAuth: true, rolesPermitidos: ['OPERADOR_MUNICIPAL'] }
   },
   {
     path: '/centro-coordinador/lotes',
     name: 'publicacion-lotes',
     component: PublicacionLotesView,
+    requiresAuth: true, rolesPermitidos: ['CENTRO_COORDINADOR']
   },
   {
     path: '/ong',
     name: 'panel-ong',
     component: PanelPrincipalONG,
-    meta: { requiresAuth: true, rolesPermitidos: ['ONG'] },
+    meta: { requiresAuth: true, rolesPermitidos: ['REPRESENTANTE_ONG'] },
   },
   {
     path: '/ong/notificaciones',
     name: 'notificaciones-ong',
     component: Notificaciones,
-    meta: { requiresAuth: true, rolesPermitidos: ['ONG'] },
+    meta: { requiresAuth: true, rolesPermitidos: ['REPRESENTANTE_ONG'] },
   },
   {
     path: '/ong/inventario',
     name: 'inventario-ong',
     component: GestionInventario,
-    meta: { requiresAuth: true, rolesPermitidos: ['ONG'] },
+    meta: { requiresAuth: true, rolesPermitidos: ['REPRESENTANTE_ONG'] },
   },
   {
     path: '/ong/ofertas/nueva',
     name: 'nueva-oferta-ong',
     component: FormularioOferta,
-    meta: { requiresAuth: true, rolesPermitidos: ['ONG'] },
+    meta: { requiresAuth: true, rolesPermitidos: ['REPRESENTANTE_ONG'] },
   },
   {
     path: '/ong/ofertas',
     name: 'edicion-ofertas-ong',
     component: EdicionOfertas,
-    meta: { requiresAuth: true, rolesPermitidos: ['ONG'] },
+    meta: { requiresAuth: true, rolesPermitidos: ['REPRESENTANTE_ONG'] },
   },
 ]
 
@@ -74,12 +76,18 @@ router.beforeEach((to, from, next) => {
 
   // CASO 2: Si el usuario está autenticado, y quiere ir al Login...
   if (to.name == 'login' && token) {
-    if (userRole == 'ONG') return next({ name: "panel-ong" })
+    if (userRole == 'REPRESENTANTE_ONG') { return next({ name: "panel-ong" }) }
+    else if (userRole == 'CENTRO_COORDINADOR') { return next({ name: "publicacion-lotes" }) }
+    else if (userRole == 'OPERADOR_MUNICIPAL') { return next({ name: "alta-emergencia" }) }
   }
 
   // CASO 3: Si la ruta requiere de un rol en específico...
   if (to.meta.rolesPermitidos && !to.meta.rolesPermitidos.includes(userRole)) {
-    if (userRole === 'ONG') return next({ name: 'panel-ong' }) // Redirigir al usuario con rol ONG a la página que puede ver.
+    if (userRole === 'REPRESENTANTE_ONG') return next({ name: 'panel-ong' }) // Redirigir al usuario con rol ONG a la página que puede ver.
+    else if (userRole == 'CENTRO_COORDINADOR') { return next({ name: "publicacion-lotes" }) }
+    else if (userRole == 'OPERADOR_MUNICIPAL') { return next({ name: "alta-emergencia" }) }
+
+    // Si no se reconoce el rol...
     localStorage.clear()
     return next({ name: 'login' })
   }
