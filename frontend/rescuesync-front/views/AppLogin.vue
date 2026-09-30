@@ -15,8 +15,16 @@ const handleLogin = async () => {
   isLoading.value = true // Comienza el proceso del Login
   errorMessage.value = ''
 
-  // PROVISORIO: Asumo que el usuario que se quiere registrar es una ONG.
   let rolUsuario = 'OPERADOR_MUNICIPAL'
+
+  // PROVISORIO: El usuario tiene el rol que aparece en su @.
+  if (email.value.includes("@ong")) {
+    rolUsuario = 'REPRESENTANTE_ONG'
+  } else if (email.value.includes("@mun")) {
+    rolUsuario = 'OPERADOR_MUNICIPAL'
+  } else if (email.value.includes("@coo")) {
+    rolUsuario = 'CENTRO_COORDINADOR'
+  }
 
   try {
     // PROVISORIO: Simulo una llamada al Backend

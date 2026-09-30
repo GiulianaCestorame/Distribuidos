@@ -1,5 +1,14 @@
 <script setup>
 import { reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
+
+const router = useRouter()
+
+// PROVISORIO: Esta función limpia todo dato que se tenga del usuario (auth_token, user_role)
+function logout() {
+	localStorage.clear()
+	router.push("/")
+}
 
 const apiBaseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8082/api'
 const severityOptions = [
@@ -172,8 +181,9 @@ async function registerEmergency() {
 			</div>
 
 			<footer class="page-footer">
-				<RouterLink to="/" class="back-link"><span aria-hidden="true">←</span> Volver al acceso</RouterLink>
-				<span>RescueSync <span aria-hidden="true">·</span> Coordinación de ayuda</span>
+				<button class="logout-button" @click="logout" aria-label="Cerrar sesión">
+					Cerrar sesión
+				</button>
 			</footer>
 		</div>
 	</main>
@@ -182,6 +192,22 @@ async function registerEmergency() {
 <style scoped>
 :global(body) {
 	margin: 0;
+}
+
+.logout-button {
+  margin-left: auto; /* Empuja el botón hacia la derecha */
+  background: none;
+  border: 1px solid #ccd6cd;
+  padding: 8px 12px;
+  border-radius: 4px;
+  color: var(--forest);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.logout-button:hover {
+  background: #eff3ee;
 }
 
 .emergency-page,

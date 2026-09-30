@@ -72,7 +72,7 @@ router.beforeEach((to, from, next) => {
   const userRole = localStorage.getItem('user_role')
 
   // CASO 1: Si la ruta requiere estar autenticado, y el usuario no lo está...
-  if (to.meta.requiresAuth && !token) return next({ name: 'login' }) // Regresarlo a la view de Login.
+  if (to.meta.requiresAuth && (!token || token == '')) return next({ name: 'login' }) // Regresarlo a la view de Login.
 
   // CASO 2: Si el usuario está autenticado, y quiere ir al Login...
   if (to.name == 'login' && token) {
