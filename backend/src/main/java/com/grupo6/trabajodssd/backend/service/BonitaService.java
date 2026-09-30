@@ -108,9 +108,16 @@ public class BonitaService {
     }
 
     private String obtenerIdProceso(HttpHeaders auth, String processName) throws Exception {
-        String url = BONITA_URL + "/API/bpm/process?s=" + processName;
+        System.out.println(processName);
+        String url = BONITA_URL + "/API/bpm/process?f=name=" + processName;
         ResponseEntity<String> res = rest.exchange(url, HttpMethod.GET, new HttpEntity<>(auth), String.class);
-        return json.readTree(res.getBody()).get(0).get("id").asText();
+        JsonNode root = json.readTree(res.getBody());
+
+        if (root == null)
+            throw new Exception("No existe proceso en Bonita con el nombre: " + processName + ".");
+
+        String rootId = root.get(0).get("id").asText();
+        return rootId;
     }
 
     private String instanciarProceso(HttpHeaders auth, String processId) throws Exception {
@@ -120,12 +127,19 @@ public class BonitaService {
     }
 
     private String buscarIdTarea(HttpHeaders auth, String caseId, String taskName) throws Exception {
-        String url = BONITA_URL + "/API/bpm/humanTask?f=caseId=" + caseId + "&f=name=" + taskName;
-        for (int i = 0; i < 3; i++) {
+        String url = BONITA_URL + "/API/bpm/humanTask?f=caseId=" + caseId;
+        for (int i = 0; i < 5; i++) {
             ResponseEntity<String> res = rest.exchange(url, HttpMethod.GET, new HttpEntity<>(auth), String.class);
             JsonNode root = json.readTree(res.getBody());
-            if (!root.isEmpty()) return root.get(0).get("id").asText();
-            Thread.sleep(500);
+            if (!root.isEmpty()) {
+                JsonNode task = root.get(0);
+                String state = task.get("state").asText();
+
+                if ("ready".equalsIgnoreCase(state)) {
+                    return task.get("id").asText();
+                }
+            }
+            Thread.sleep(800);
         }
         throw new Exception("Tarea no encontrada");
     }

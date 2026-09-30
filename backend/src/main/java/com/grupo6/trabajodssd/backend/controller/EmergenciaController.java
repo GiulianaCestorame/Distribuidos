@@ -30,7 +30,8 @@ public class EmergenciaController {
 
             authHeaders = bonitaService.login("lucas.op", "1234");
 
-            String caseId = bonitaService.iniciarProceso(authHeaders, "RescueSync_4lanes - 3.0 -1.0");
+            String caseId = bonitaService.iniciarProceso(authHeaders, "RescueSync - Orquestación de Emergencia");
+            System.out.println(caseId);
             emergencia.setCaseId(caseId);
             Emergencia nuevaEmergencia = emergenciaRepository.save(emergencia);
 
