@@ -1,9 +1,923 @@
 <template>
-	<main class="lots-placeholder">
-		<div><h1>Publicar lotes de ayuda</h1><p>Vista de coordinación de lotes.</p><RouterLink to="/">Volver al acceso</RouterLink></div>
-	</main>
+  <main class="coordinator-view">
+    <div class="page-shell">
+      <header class="page-header">
+        <div>
+          <p class="eyebrow">
+            Centro coordinador <span>/</span> Gestión de necesidades
+          </p>
+
+          <h1>Publicar lotes de ayuda</h1>
+
+          <p class="intro">
+            Seleccioná una emergencia y definí los recursos necesarios para
+            organizar la convocatoria de ayuda.
+          </p>
+        </div>
+
+        <RouterLink to="/" class="back-link">
+          Volver al acceso
+        </RouterLink>
+      </header>
+
+      <section class="content-card">
+        <div class="section-heading">
+          <div>
+            <p class="section-eyebrow">01</p>
+            <h2>Seleccionar emergencia</h2>
+          </div>
+
+          <span v-if="emergencies.length" class="count">
+            {{ emergencies.length }} registrada{{ emergencies.length === 1 ? '' : 's' }}
+          </span>
+        </div>
+
+        <div v-if="isLoadingEmergencies" class="status-message">
+          Cargando emergencias...
+        </div>
+
+        <div v-else-if="emergencies.length === 0" class="empty-state">
+          <strong>No hay emergencias registradas.</strong>
+          <p>
+            Primero debe registrarse una emergencia para poder generar sus
+            lotes de necesidades.
+          </p>
+        </div>
+
+        <div v-else class="field">
+          <label for="emergency">Emergencia</label>
+
+          <select
+            id="emergency"
+            v-model="selectedEmergencyId"
+            @change="selectEmergency"
+          >
+            <option value="" disabled>
+              Seleccioná una emergencia
+            </option>
+
+            <option
+              v-for="emergency in emergencies"
+              :key="emergency.id"
+              :value="String(emergency.id)"
+            >
+              #{{ emergency.id }} · {{ emergency.zonaAfectada }} ·
+              {{ emergency.nivelGravedad }}
+            </option>
+          </select>
+        </div>
+      </section>
+
+      <section
+        v-if="selectedEmergency"
+        class="content-card"
+      >
+        <div class="emergency-summary">
+          <div>
+            <p class="section-eyebrow">Emergencia #{{ selectedEmergency.id }}</p>
+            <h2>{{ selectedEmergency.zonaAfectada }}</h2>
+          </div>
+
+          <span
+            class="state-badge"
+            :class="stateClass(selectedEmergency.estado)"
+          >
+            {{ formatState(selectedEmergency.estado) }}
+          </span>
+        </div>
+
+        <p class="emergency-description">
+          {{ selectedEmergency.descripcion || 'Sin descripción registrada.' }}
+        </p>
+
+        <div class="emergency-data">
+          <div>
+            <span>Gravedad</span>
+            <strong>{{ selectedEmergency.nivelGravedad }}</strong>
+          </div>
+
+          <div>
+            <span>Estado</span>
+            <strong>{{ formatState(selectedEmergency.estado) }}</strong>
+          </div>
+
+          <div>
+            <span>Lotes</span>
+            <strong>{{ lots.length }}</strong>
+          </div>
+        </div>
+      </section>
+
+      <section
+        v-if="selectedEmergency"
+        class="content-card"
+      >
+        <div class="section-heading">
+          <div>
+            <p class="section-eyebrow">02</p>
+            <h2>Necesidades</h2>
+          </div>
+        </div>
+
+        <div
+          v-if="selectedEmergency.estado === 'REGISTRADA'"
+          class="lot-form"
+        >
+          <div class="form-grid">
+            <div class="field field-wide">
+              <label for="lot-name">Nombre del recurso</label>
+              <input
+                id="lot-name"
+                v-model="newLot.nombre"
+                type="text"
+                placeholder="Ej. Agua potable"
+              />
+            </div>
+
+            <div class="field">
+              <label for="lot-category">Categoría</label>
+              <input
+                id="lot-category"
+                v-model="newLot.categoria"
+                type="text"
+                placeholder="Ej. ALIMENTOS"
+              />
+            </div>
+
+            <div class="field">
+              <label for="lot-quantity">Cantidad requerida</label>
+              <input
+                id="lot-quantity"
+                v-model.number="newLot.cantidadRequerida"
+                type="number"
+                min="1"
+                placeholder="Ej. 500"
+              />
+            </div>
+
+            <div class="field">
+              <label for="lot-unit">Unidad de medida</label>
+              <input
+                id="lot-unit"
+                v-model="newLot.unidadMedida"
+                type="text"
+                placeholder="Ej. litros"
+              />
+            </div>
+          </div>
+
+          <button
+            type="button"
+            class="secondary-button"
+            @click="addLot"
+          >
+            Agregar necesidad
+          </button>
+        </div>
+
+        <div v-if="lots.length" class="lots-list">
+          <div
+            v-for="(lot, index) in lots"
+            :key="lot.id || `new-${index}`"
+            class="lot-item"
+          >
+            <div class="lot-number">
+              {{ String(index + 1).padStart(2, '0') }}
+            </div>
+
+            <div class="lot-info">
+              <strong>{{ lot.nombre }}</strong>
+
+              <span>
+                {{ lot.categoria }} ·
+                {{ lot.cantidadRequerida }}
+                {{ lot.unidadMedida }}
+              </span>
+            </div>
+
+            <div
+              v-if="!lot.id && selectedEmergency.estado === 'REGISTRADA'"
+              class="lot-actions"
+            >
+              <button
+                type="button"
+                class="remove-button"
+                @click="removeLot(index)"
+              >
+                Quitar
+              </button>
+            </div>
+
+            <div v-else-if="lot.id" class="lot-covered">
+              {{ lot.cantidadCubierta || 0 }} cubiertas
+            </div>
+          </div>
+        </div>
+
+        <div v-else class="empty-state compact">
+          <strong>Todavía no hay necesidades cargadas.</strong>
+          <p>
+            Agregá al menos una necesidad para poder generar los lotes.
+          </p>
+        </div>
+
+        <div
+          v-if="selectedEmergency.estado === 'REGISTRADA'"
+          class="action-row"
+        >
+          <button
+            type="button"
+            class="primary-button"
+            :disabled="isSubmitting || lots.length === 0"
+            @click="generateLots"
+          >
+            {{ isSubmitting ? 'Generando lotes...' : 'Generar lotes' }}
+          </button>
+        </div>
+      </section>
+
+      <section
+        v-if="selectedEmergency && selectedEmergency.estado === 'CON_LOTES'"
+        class="publish-card"
+      >
+        <div>
+          <p class="section-eyebrow">03</p>
+          <h2>Convocatoria</h2>
+
+          <p>
+            Los lotes ya fueron generados. Cuando estén listos para recibir
+            ofertas de las organizaciones, podés publicar la convocatoria.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          class="primary-button"
+          :disabled="isPublishing"
+          @click="publishCall"
+        >
+          {{ isPublishing ? 'Publicando...' : 'Publicar convocatoria' }}
+        </button>
+      </section>
+
+      <div
+        v-if="feedback.message"
+        class="feedback"
+        :class="`feedback-${feedback.type}`"
+      >
+        {{ feedback.message }}
+      </div>
+    </div>
+  </main>
 </template>
 
+<script setup>
+import { onMounted, reactive, ref } from 'vue'
+
+const apiBaseUrl =
+  import.meta.env.VITE_API_URL || 'http://localhost:8082/api'
+
+const emergencies = ref([])
+const selectedEmergencyId = ref('')
+const selectedEmergency = ref(null)
+const lots = ref([])
+
+const isLoadingEmergencies = ref(false)
+const isSubmitting = ref(false)
+const isPublishing = ref(false)
+
+const feedback = ref({
+  type: '',
+  message: '',
+})
+
+const newLot = reactive({
+  nombre: '',
+  categoria: '',
+  cantidadRequerida: null,
+  unidadMedida: '',
+})
+
+async function loadEmergencies() {
+  isLoadingEmergencies.value = true
+  feedback.value = {
+    type: '',
+    message: '',
+  }
+
+  try {
+    const response = await fetch(`${apiBaseUrl}/emergencias`)
+
+    if (!response.ok) {
+      throw new Error('No se pudieron cargar las emergencias.')
+    }
+
+    emergencies.value = await response.json()
+  } catch (error) {
+    feedback.value = {
+      type: 'error',
+      message:
+        error instanceof TypeError
+          ? 'No se pudo conectar con el sistema. Verificá que el backend esté funcionando.'
+          : error.message,
+    }
+  } finally {
+    isLoadingEmergencies.value = false
+  }
+}
+
+function selectEmergency() {
+  const emergency = emergencies.value.find(
+    (item) => String(item.id) === selectedEmergencyId.value
+  )
+
+  selectedEmergency.value = emergency || null
+
+  lots.value = emergency?.lotes ? [...emergency.lotes] : []
+
+  resetNewLot()
+
+  feedback.value = {
+    type: '',
+    message: '',
+  }
+}
+
+function addLot() {
+  feedback.value = {
+    type: '',
+    message: '',
+  }
+
+  if (
+    !newLot.nombre.trim() ||
+    !newLot.categoria.trim() ||
+    !newLot.cantidadRequerida ||
+    newLot.cantidadRequerida < 1 ||
+    !newLot.unidadMedida.trim()
+  ) {
+    feedback.value = {
+      type: 'error',
+      message: 'Completá todos los datos de la necesidad.',
+    }
+
+    return
+  }
+
+  lots.value.push({
+    nombre: newLot.nombre.trim(),
+    categoria: newLot.categoria.trim(),
+    cantidadRequerida: newLot.cantidadRequerida,
+    unidadMedida: newLot.unidadMedida.trim(),
+  })
+
+  resetNewLot()
+}
+
+function removeLot(index) {
+  lots.value.splice(index, 1)
+}
+
+function resetNewLot() {
+  newLot.nombre = ''
+  newLot.categoria = ''
+  newLot.cantidadRequerida = null
+  newLot.unidadMedida = ''
+}
+
+async function generateLots() {
+  if (!selectedEmergency.value || lots.value.length === 0) {
+    return
+  }
+
+  isSubmitting.value = true
+  feedback.value = {
+    type: '',
+    message: '',
+  }
+
+  try {
+    const payload = lots.value.map((lot) => ({
+      nombre: lot.nombre,
+      categoria: lot.categoria,
+      cantidadRequerida: lot.cantidadRequerida,
+      unidadMedida: lot.unidadMedida,
+    }))
+
+    const response = await fetch(
+      `${apiBaseUrl}/emergencias/${selectedEmergency.value.id}/lotes`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      }
+    )
+
+    if (!response.ok) {
+      const errorText = await response.text()
+      throw new Error(
+        errorText || 'No se pudieron generar los lotes.'
+      )
+    }
+
+    const createdLots = await response.json()
+
+    lots.value = createdLots
+
+    selectedEmergency.value = {
+      ...selectedEmergency.value,
+      estado: 'CON_LOTES',
+      lotes: createdLots,
+    }
+
+    const emergencyIndex = emergencies.value.findIndex(
+      (item) => item.id === selectedEmergency.value.id
+    )
+
+    if (emergencyIndex !== -1) {
+      emergencies.value[emergencyIndex] = {
+        ...emergencies.value[emergencyIndex],
+        estado: 'CON_LOTES',
+        lotes: createdLots,
+      }
+    }
+
+    feedback.value = {
+      type: 'success',
+      message: 'Los lotes fueron generados correctamente.',
+    }
+  } catch (error) {
+    feedback.value = {
+      type: 'error',
+      message:
+        error instanceof TypeError
+          ? 'No se pudo conectar con el sistema. Verificá que el backend esté funcionando.'
+          : error.message,
+    }
+  } finally {
+    isSubmitting.value = false
+  }
+}
+
+async function publishCall() {
+  if (!selectedEmergency.value) {
+    return
+  }
+
+  isPublishing.value = true
+  feedback.value = {
+    type: '',
+    message: '',
+  }
+
+  try {
+    const response = await fetch(
+      `${apiBaseUrl}/emergencias/${selectedEmergency.value.id}/publicar-convocatoria`,
+      {
+        method: 'POST',
+      }
+    )
+
+    if (!response.ok) {
+      const errorText = await response.text()
+
+      throw new Error(
+        errorText || 'No se pudo publicar la convocatoria.'
+      )
+    }
+
+    const updatedEmergency = await response.json()
+
+    selectedEmergency.value = updatedEmergency
+    lots.value = updatedEmergency.lotes || []
+
+    const emergencyIndex = emergencies.value.findIndex(
+      (item) => item.id === updatedEmergency.id
+    )
+
+    if (emergencyIndex !== -1) {
+      emergencies.value[emergencyIndex] = updatedEmergency
+    }
+
+    feedback.value = {
+      type: 'success',
+      message: 'La convocatoria fue publicada correctamente.',
+    }
+  } catch (error) {
+    feedback.value = {
+      type: 'error',
+      message:
+        error instanceof TypeError
+          ? 'No se pudo conectar con el sistema. Verificá que el backend esté funcionando.'
+          : error.message,
+    }
+  } finally {
+    isPublishing.value = false
+  }
+}
+
+function formatState(state) {
+  const states = {
+    REGISTRADA: 'Registrada',
+    CON_LOTES: 'Con lotes',
+    CONVOCATORIA_ABIERTA: 'Convocatoria abierta',
+    EVALUANDO: 'Evaluando',
+    ADJUDICADA: 'Adjudicada',
+    FINALIZADA: 'Finalizada',
+  }
+
+  return states[state] || state || 'Sin estado'
+}
+
+function stateClass(state) {
+  return `state-${String(state || '').toLowerCase()}`
+}
+
+onMounted(loadEmergencies)
+</script>
+
 <style scoped>
-.lots-placeholder { min-height: 100vh; display: grid; place-items: center; color: #1b2b26; background: #f0f2ee; font-family: "Aptos", "Segoe UI", sans-serif; }.lots-placeholder div { padding: 40px; background: #fffefa; }.lots-placeholder h1 { font-family: Georgia, serif; font-weight: 400; }.lots-placeholder a { color: #52785f; font-size: 12px; }
+.coordinator-view {
+  min-height: 100vh;
+  padding: 48px 24px 72px;
+  color: #1b2b26;
+  background:
+    radial-gradient(circle at 15% 10%, #ffffff 0, transparent 28%),
+    radial-gradient(circle at 85% 80%, #e3e9e2 0, transparent 30%),
+    #f0f2ee;
+  font-family: "Aptos", "Segoe UI", sans-serif;
+}
+
+.page-shell {
+  width: min(900px, 100%);
+  margin: 0 auto;
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 32px;
+  margin-bottom: 28px;
+}
+
+.eyebrow,
+.section-eyebrow {
+  margin: 0;
+  color: #718078;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.eyebrow span {
+  margin: 0 5px;
+  color: #b1bab3;
+}
+
+h1 {
+  margin: 12px 0 8px;
+  font-family: Georgia, serif;
+  font-size: 38px;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.intro {
+  max-width: 600px;
+  margin: 0;
+  color: #718078;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.back-link {
+  flex-shrink: 0;
+  color: #52785f;
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.content-card,
+.publish-card {
+  margin-bottom: 18px;
+  padding: 30px;
+  background: #fffefa;
+  box-shadow: 0 12px 36px #23352b12;
+}
+
+.section-heading,
+.emergency-summary {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 24px;
+}
+
+h2 {
+  margin: 7px 0 0;
+  font-family: Georgia, serif;
+  font-size: 25px;
+  font-weight: 400;
+}
+
+.count {
+  color: #718078;
+  font-size: 11px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.field label {
+  color: #52615a;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.field input,
+.field select {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #dce2dc;
+  border-radius: 2px;
+  padding: 12px 13px;
+  color: #26372f;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.field input:focus,
+.field select:focus {
+  border-color: #789783;
+  box-shadow: 0 0 0 3px #52785f14;
+}
+
+.status-message {
+  padding: 18px;
+  color: #718078;
+  background: #f4f6f3;
+  font-size: 13px;
+}
+
+.empty-state {
+  padding: 24px;
+  background: #f4f6f3;
+}
+
+.empty-state.compact {
+  margin-top: 18px;
+}
+
+.empty-state strong {
+  display: block;
+  margin-bottom: 5px;
+  color: #34443c;
+  font-size: 13px;
+}
+
+.empty-state p {
+  margin: 0;
+  color: #718078;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.emergency-description {
+  margin: 0 0 24px;
+  color: #66756d;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.state-badge {
+  display: inline-flex;
+  padding: 7px 10px;
+  border-radius: 999px;
+  color: #52785f;
+  background: #edf4ee;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.state-convocatoria_abierta {
+  color: #8a6524;
+  background: #fbf1dc;
+}
+
+.state-finalizada {
+  color: #68736e;
+  background: #edf0ee;
+}
+
+.emergency-data {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid #e8ece8;
+  padding-top: 20px;
+}
+
+.emergency-data div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.emergency-data span {
+  color: #8a958f;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+
+.emergency-data strong {
+  color: #34443c;
+  font-size: 13px;
+}
+
+.lot-form {
+  padding: 22px;
+  background: #f4f6f3;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr;
+  gap: 16px;
+}
+
+.field-wide {
+  grid-column: span 2;
+}
+
+.secondary-button,
+.primary-button,
+.remove-button {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.secondary-button {
+  margin-top: 18px;
+  padding: 11px 17px;
+  color: #355b43;
+  background: #e3ece5;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.primary-button {
+  padding: 13px 20px;
+  color: #fffefa;
+  background: #173b32;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .03em;
+}
+
+.primary-button:hover:not(:disabled) {
+  background: #245145;
+}
+
+.primary-button:disabled {
+  cursor: not-allowed;
+  opacity: .45;
+}
+
+.lots-list {
+  margin-top: 22px;
+  border-top: 1px solid #e4e9e4;
+}
+
+.lot-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 17px 0;
+  border-bottom: 1px solid #e4e9e4;
+}
+
+.lot-number {
+  width: 30px;
+  color: #a1aaa4;
+  font-family: Georgia, serif;
+  font-size: 13px;
+}
+
+.lot-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lot-info strong {
+  color: #34443c;
+  font-size: 13px;
+}
+
+.lot-info span {
+  color: #7b8780;
+  font-size: 11px;
+}
+
+.remove-button {
+  padding: 6px 9px;
+  color: #98625c;
+  background: transparent;
+  font-size: 10px;
+}
+
+.lot-covered {
+  color: #718078;
+  font-size: 10px;
+}
+
+.action-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 22px;
+}
+
+.publish-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 30px;
+  border-left: 4px solid #dfa04a;
+}
+
+.publish-card p:not(.section-eyebrow) {
+  max-width: 580px;
+  margin: 10px 0 0;
+  color: #718078;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.feedback {
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.feedback-success {
+  color: #315b40;
+  background: #e9f3eb;
+}
+
+.feedback-error {
+  color: #8b514a;
+  background: #f8e9e7;
+}
+
+@media (max-width: 720px) {
+  .coordinator-view {
+    padding: 28px 16px 50px;
+  }
+
+  .page-header {
+    flex-direction: column;
+  }
+
+  .content-card,
+  .publish-card {
+    padding: 22px;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .field-wide {
+    grid-column: auto;
+  }
+
+  .emergency-data {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .publish-card {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .lot-item {
+    align-items: flex-start;
+  }
+}
 </style>

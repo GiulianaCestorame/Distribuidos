@@ -79,6 +79,7 @@ const actions = [
 				</div>
 			</section>
 
+			<footer class="page-footer"><RouterLink to="/" class="back-link"><span aria-hidden="true">←</span> Volver al acceso</RouterLink><span>RescueSync <span aria-hidden="true">·</span> Coordinación de ayuda</span></footer>
 		</div>
 	</main>
 </template>
