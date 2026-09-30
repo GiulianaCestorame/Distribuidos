@@ -1,7 +1,7 @@
 <script setup>
 import { reactive, ref } from 'vue'
 
-const apiBaseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8081/api'
+const apiBaseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8082/api'
 const severityOptions = [
 	{ value: 'BAJA', label: 'Baja' },
 	{ value: 'MEDIA', label: 'Media' },

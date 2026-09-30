@@ -1,5 +1,12 @@
 <template>
 	<main class="ong-view">
+		<header class="topbar">
+			<RouterLink class="brand-lockup" to="/" aria-label="RescueSync, volver al acceso">
+				<span class="brand-mark" aria-hidden="true">R</span>
+				<span>RescueSync</span>
+			</RouterLink>
+		</header>
+
 		<div class="ong-view-inner">
 			<p class="eyebrow">
 				Portal de organizaciones <span>/</span> Publicar ayuda
@@ -315,9 +322,9 @@ async function registrarOferta() {
 	}
 
 	if (
-	form.cantidadOfrecida === null ||
-	form.cantidadOfrecida === "" ||
-	form.cantidadOfrecida < 0
+		form.cantidadOfrecida === null ||
+		form.cantidadOfrecida === "" ||
+		form.cantidadOfrecida < 0
 	) {
 		error.value = "La cantidad ofrecida no puede ser negativa.";
 		return;
@@ -394,9 +401,40 @@ onMounted(cargarEmergencias);
 </script>
 
 <style scoped>
+.topbar {
+	height: 68px;
+	padding: 0 max(28px, calc((100vw - 1120px) / 2));
+	display: flex;
+	align-items: center;
+	gap: 24px;
+	border-bottom: 1px solid #dce2dc;
+	background: #fffefa;
+}
+
+.brand-lockup {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	color: #173b32;
+	font-size: 15px;
+	font-weight: 750;
+	text-decoration: none;
+}
+
+.brand-mark {
+	width: 30px;
+	height: 30px;
+	display: grid;
+	place-items: center;
+	border: 1px solid #dfa04a99;
+	color: #bb7c2f;
+	font-family: Georgia, serif;
+	font-size: 20px;
+}
+
 .ong-view {
 	min-height: 100vh;
-	padding: 48px 24px;
+	padding: 0 24px 48px;
 	color: #1b2b26;
 	background: #f0f2ee;
 	font-family: "Aptos", "Segoe UI", sans-serif;
@@ -615,8 +653,12 @@ small {
 }
 
 @media (max-width: 640px) {
+	.topbar {
+		padding: 0 18px;
+	}
+
 	.ong-view {
-		padding: 24px 14px;
+		padding: 0 14px 30px;
 	}
 
 	.ong-view-inner {
@@ -642,4 +684,3 @@ small {
 	}
 }
 </style>
-
