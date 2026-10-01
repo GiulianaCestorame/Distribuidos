@@ -1,5 +1,12 @@
 <template>
   <main class="coordinator-view">
+    <header class="topbar">
+      <RouterLink class="brand-lockup" to="/" aria-label="RescueSync, volver al acceso">
+        <span class="brand-mark" aria-hidden="true">R</span>
+        <span>RescueSync</span>
+      </RouterLink>
+    </header>
+
     <div class="page-shell">
       <header class="page-header">
         <div>
@@ -209,7 +216,7 @@
             </div>
 
             <div v-else-if="lot.id" class="lot-covered">
-              {{ lot.cantidadCubierta || 0 }} cubiertas
+              {{ lot.cantidadCubierta || 0 }} unidades ofrecidas
             </div>
           </div>
         </div>
@@ -548,9 +555,40 @@ onMounted(loadEmergencies)
 </script>
 
 <style scoped>
+.topbar {
+  height: 68px;
+  padding: 0 max(28px, calc((100vw - 1120px) / 2));
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  border-bottom: 1px solid #dce2dc;
+  background: #fffefa;
+}
+
+.brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #173b32;
+  font-size: 15px;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.brand-mark {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #dfa04a99;
+  color: #bb7c2f;
+  font-family: Georgia, serif;
+  font-size: 20px;
+}
+
 .coordinator-view {
   min-height: 100vh;
-  padding: 48px 24px 72px;
+  padding: 0 24px 72px;
   color: #1b2b26;
   background:
     radial-gradient(circle at 15% 10%, #ffffff 0, transparent 28%),
@@ -578,6 +616,7 @@ onMounted(loadEmergencies)
 .page-shell {
   width: min(900px, 100%);
   margin: 0 auto;
+  padding-top: 48px;
 }
 
 .page-header {
@@ -910,8 +949,16 @@ h2 {
 }
 
 @media (max-width: 720px) {
+  .topbar {
+    padding: 0 18px;
+  }
+
   .coordinator-view {
-    padding: 28px 16px 50px;
+    padding: 0 16px 50px;
+  }
+
+  .page-shell {
+    padding-top: 28px;
   }
 
   .page-header {
