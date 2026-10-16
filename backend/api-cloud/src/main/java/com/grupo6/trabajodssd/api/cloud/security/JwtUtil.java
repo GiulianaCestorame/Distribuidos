@@ -4,21 +4,23 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 import jakarta.annotation.PostConstruct;
-import org.springframework.context.annotation.Bean;
 import org.springframework.stereotype.Component;
 
+import java.nio.charset.StandardCharsets;
 import java.security.Key;
 import java.util.Date;
+
 @Component
 public class JwtUtil {
 
     private Key key;
-    private final String secretKey = "very-secret-key-change-in-production"; // TODO: move to config
+    // La clave DEBE tener al menos 32 caracteres (256 bits) para HS256
+    private final String secretKey = "very-secret-key-change-in-production-must-be-long-enough";
 
     @PostConstruct
     public void init() {
-        // Using HMAC-SHA256 with base64 encoded secret key
-        this.key = Keys.hmacShaKeyFor(io.jsonwebtoken.io.Decoders.BASE64.decode(secretKey));
+        // Se convierte el String directamente a bytes UTF-8 sin exigir formato Base64
+        this.key = Keys.hmacShaKeyFor(secretKey.getBytes(StandardCharsets.UTF_8));
     }
 
     public String generateToken(String username) {
