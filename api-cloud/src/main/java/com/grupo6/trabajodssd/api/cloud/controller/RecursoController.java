@@ -2,8 +2,6 @@ package com.grupo6.trabajodssd.api.cloud.controller;
 
 import com.grupo6.trabajodssd.api.cloud.dto.BloquearRequest;
 import com.grupo6.trabajodssd.api.cloud.dto.LiberarRequest;
-import com.grupo6.trabajodssd.api.cloud.model.RecursoNacional;
-import com.grupo6.trabajodssd.api.cloud.model.RecursoEstado;
 import com.grupo6.trabajodssd.api.cloud.service.RecursoService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
