@@ -1,0 +1,33 @@
+package com.grupo6.trabajodssd.api.cloud.controller;
+
+import com.grupo6.trabajodssd.api.cloud.model.RecursoNacional;
+import com.grupo6.trabajodssd.api.cloud.model.RecursoEstado;
+import com.grupo6.trabajodssd.api.cloud.service.RecursoService;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/recursos")
+public class RecursoController {
+
+    private final RecursoService recursoService;
+
+    public RecursoController(RecursoService recursoService) {
+        this.recursoService = recursoService;
+    }
+
+    @PostMapping("/bloquear")
+    public ResponseEntity<Void> bloquear(@RequestBody BloquearRequest request) {
+        recursoService.bloquearRecurso(request.getRecursoId(), request.getCantidad());
+        return ResponseEntity.ok().build();
+    }
+
+    @PostMapping("/liberar")
+    public ResponseEntity<Void> liberar(@RequestBody LiberarRequest request) {
+        recursoService.liberarRecurso(request.getRecursoId());
+        return ResponseEntity.ok().build();
+    }
+
+    record BloquearRequest(Long recursoId, Integer cantidad) {}
+    record LiberarRequest(Long recursoId) {}
+}
