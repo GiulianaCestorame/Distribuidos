@@ -1,5 +1,7 @@
 package com.grupo6.trabajodssd.api.cloud.controller;
 
+import com.grupo6.trabajodssd.api.cloud.dto.BloquearRequest;
+import com.grupo6.trabajodssd.api.cloud.dto.LiberarRequest;
 import com.grupo6.trabajodssd.api.cloud.model.RecursoNacional;
 import com.grupo6.trabajodssd.api.cloud.model.RecursoEstado;
 import com.grupo6.trabajodssd.api.cloud.service.RecursoService;
@@ -18,16 +20,13 @@ public class RecursoController {
 
     @PostMapping("/bloquear")
     public ResponseEntity<Void> bloquear(@RequestBody BloquearRequest request) {
-        recursoService.bloquearRecurso(request.getRecursoId(), request.getCantidad());
+        recursoService.bloquearRecurso(request.recursoId(), request.cantidad());
         return ResponseEntity.ok().build();
     }
 
     @PostMapping("/liberar")
     public ResponseEntity<Void> liberar(@RequestBody LiberarRequest request) {
-        recursoService.liberarRecurso(request.getRecursoId());
+        recursoService.liberarRecurso(request.recursoId());
         return ResponseEntity.ok().build();
     }
-
-    record BloquearRequest(Long recursoId, Integer cantidad) {}
-    record LiberarRequest(Long recursoId) {}
 }

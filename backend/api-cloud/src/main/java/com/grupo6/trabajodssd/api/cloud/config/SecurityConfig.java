@@ -56,13 +56,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    public CustomUserDetailsService customUserDetailsService(UserRepository userRepository) {
-        return username -> userRepository.findByUsername(username)
-                .map(user -> org.springframework.security.core.userdetails.User.withUsername(user.getUsername())
-                        .password(passwordEncoder().encode(user.getPassword()))
-                        .authorities()
-                        .enabled(user.isEnabled())
-                        .build())
-                .orElseThrow(() -> new org.springframework.security.core.userdetails.UsernameNotFoundException("User not found"));
+    public CustomUserDetailsService customUserDetailsService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+        return new CustomUserDetailsService(userRepository, passwordEncoder);
     }
 }
