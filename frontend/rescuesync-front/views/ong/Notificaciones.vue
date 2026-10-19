@@ -8,56 +8,133 @@
 		</header>
 
 		<div class="ong-view-inner">
-			<p class="eyebrow">Portal de organizaciones <span>/</span> Novedades</p>
+			<p class="eyebrow">
+				Portal de organizaciones <span>/</span> Novedades
+			</p>
 
 			<h1>Notificaciones</h1>
 
-			<p>
-				Consultá las convocatorias disponibles y las novedades sobre tus ofertas de ayuda.
+			<p class="intro">
+				Consultá las convocatorias disponibles y las novedades
+				relacionadas con tus ofertas de ayuda.
 			</p>
 
 			<section class="notifications-section">
 				<div class="section-header">
 					<div>
 						<p class="section-kicker">Actividad reciente</p>
-						<h2>Novedades para tu organización</h2>
+						<h2>Convocatorias abiertas</h2>
 					</div>
+
 					<span class="section-index">01</span>
 				</div>
 
-				<div class="notification-list">
-					<div class="notification-item unread">
-						<span class="notification-icon notification-icon-amber" aria-hidden="true">!</span>
+				<div v-if="cargando" class="status-message">
+					Cargando convocatorias...
+				</div>
+
+				<div v-else-if="error" class="status-message error-message">
+					<strong>No se pudieron cargar las convocatorias.</strong>
+					<p>{{ error }}</p>
+
+					<button
+						type="button"
+						class="primary-button"
+						@click="cargarConvocatorias"
+					>
+						Reintentar
+					</button>
+				</div>
+
+				<div
+					v-else-if="convocatorias.length === 0"
+					class="empty-state"
+				>
+					<strong>No hay convocatorias abiertas.</strong>
+					<p>
+						Cuando una emergencia tenga su convocatoria abierta,
+						aparecerá acá para que puedas consultar las necesidades
+						y preparar una oferta.
+					</p>
+				</div>
+
+				<div v-else class="notification-list">
+					<article
+						v-for="emergencia in convocatorias"
+						:key="emergencia.id"
+						class="notification-item"
+					>
+						<span
+							class="notification-icon notification-icon-amber"
+							aria-hidden="true"
+						>
+							!
+						</span>
 
 						<div class="notification-content">
-							<strong>Nueva convocatoria disponible</strong>
+							<strong>Convocatoria disponible</strong>
+
 							<p>
-								Se publicó una nueva emergencia con lotes de necesidades a los que tu organización puede ofertar.
+								Hay una convocatoria abierta para la emergencia
+								en {{ emergencia.zonaAfectada }}.
 							</p>
-							<small>Nueva notificación</small>
+
+							<p v-if="emergencia.descripcion">
+								{{ emergencia.descripcion }}
+							</p>
+
+							<div class="notification-details">
+								<span>
+									Emergencia #{{ emergencia.id }}
+								</span>
+
+								<span>
+									Gravedad:
+									{{ emergencia.nivelGravedad || 'No especificada' }}
+								</span>
+
+								<span>
+									{{ emergencia.lotes?.length ?? 0 }}
+									{{ emergencia.lotes?.length === 1 ? 'lote' : 'lotes' }}
+								</span>
+							</div>
 						</div>
 
-						<span class="notification-status">Nueva</span>
-					</div>
-
-					<div class="notification-item">
-						<span class="notification-icon notification-icon-green" aria-hidden="true">✓</span>
-
-						<div class="notification-content">
-							<strong>Oferta seleccionada</strong>
-							<p>
-								Una de tus ofertas fue seleccionada por el municipio para cubrir una necesidad de la emergencia.
-							</p>
-							<small>Adjudicación</small>
-						</div>
-
-						<span class="notification-status">Informativa</span>
-					</div>
+						<span class="notification-status">
+							Abierta
+						</span>
+					</article>
 				</div>
 
 				<p class="pending-message">
-					⚠️Notificaciones ficticias, serán reales próximamente ⚠️
+					Las convocatorias se consultan al backend local cuando
+					se abre esta pantalla. Todavía no son notificaciones
+					persistentes ni avisos automáticos.
 				</p>
+			</section>
+
+			<section class="notifications-section">
+				<div class="section-header">
+					<div>
+						<p class="section-kicker">Adjudicaciones</p>
+						<h2>Estado de tus ofertas</h2>
+					</div>
+
+					<span class="section-index">02</span>
+				</div>
+
+				<div class="empty-state">
+					<strong>
+						Consulta de adjudicaciones pendiente.
+					</strong>
+
+					<p>
+						El backend local todavía no expone un endpoint que
+						permita consultar qué ofertas fueron seleccionadas
+						por un municipio. Esta sección se podrá conectar
+						cuando esa funcionalidad esté disponible.
+					</p>
+				</div>
 			</section>
 
 			<RouterLink to="/ong" class="back-link">
@@ -66,6 +143,53 @@
 		</div>
 	</main>
 </template>
+
+<script setup>
+import { onMounted, ref } from 'vue'
+
+const apiBaseUrl = 'http://localhost:8082/api'
+
+const convocatorias = ref([])
+const cargando = ref(false)
+const error = ref('')
+
+async function cargarConvocatorias() {
+	cargando.value = true
+	error.value = ''
+
+	try {
+		const response = await fetch(
+			`${apiBaseUrl}/emergencias/convocatorias`
+		)
+
+		if (!response.ok) {
+			throw new Error(
+				`El backend respondió con el estado HTTP ${response.status}.`
+			)
+		}
+
+		const data = await response.json()
+
+		if (!Array.isArray(data)) {
+			throw new Error(
+				'La respuesta del backend no tiene el formato esperado.'
+			)
+		}
+
+		convocatorias.value = data
+	} catch (err) {
+		console.error('Error al cargar convocatorias:', err)
+
+		error.value =
+			err.message ||
+			'No se pudo establecer conexión con el backend local.'
+	} finally {
+		cargando.value = false
+	}
+}
+
+onMounted(cargarConvocatorias)
+</script>
 
 <style scoped>
 .topbar {
@@ -136,7 +260,7 @@ h1 {
 	font-weight: 400;
 }
 
-.ong-view-inner > p {
+.intro {
 	color: #718078;
 	font-size: 13px;
 	line-height: 1.55;
@@ -159,8 +283,8 @@ h1 {
 
 .section-kicker {
 	margin: 0;
-	color: #718078 !important;
-	font-size: 9px !important;
+	color: #718078;
+	font-size: 9px;
 	font-weight: 750;
 	letter-spacing: .12em;
 	text-transform: uppercase;
@@ -196,11 +320,6 @@ h1 {
 	border-bottom: 0;
 }
 
-.notification-item.unread {
-	padding-left: 10px;
-	border-left: 3px solid #dfa04a;
-}
-
 .notification-icon {
 	width: 35px;
 	height: 35px;
@@ -217,11 +336,6 @@ h1 {
 	background: #f7e8d0;
 }
 
-.notification-icon-green {
-	color: #4b8564;
-	background: #e3efe6;
-}
-
 .notification-content {
 	min-width: 0;
 	flex: 1;
@@ -234,36 +348,85 @@ h1 {
 }
 
 .notification-content p {
-	margin: 4px 0 3px;
-	color: #7b877f !important;
-	font-size: 10px !important;
+	margin: 5px 0;
+	color: #7b877f;
+	font-size: 10px;
 	line-height: 1.5;
 }
 
-.notification-content small {
-	color: #a0aaa2;
-	font-size: 9px;
+.notification-details {
+	margin-top: 10px;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 7px 14px;
+	color: #718078;
+	font-size: 10px;
 }
 
 .notification-status {
 	padding: 5px 8px;
-	color: #8a958d;
-	background: #f1f3f0;
+	color: #a66e2f;
+	background: #f7e8d0;
 	font-size: 9px;
 	font-weight: 700;
 	white-space: nowrap;
 }
 
-.unread .notification-status {
-	color: #a66e2f;
-	background: #f7e8d0;
+.status-message,
+.empty-state {
+	padding: 20px;
+	border: 1px solid #e4e9e3;
+	background: #f5f7f4;
+	color: #718078;
+	font-size: 12px;
+	line-height: 1.6;
+}
+
+.status-message {
+	margin-top: 18px;
+}
+
+.status-message strong,
+.empty-state strong {
+	display: block;
+	margin-bottom: 5px;
+	color: #34443c;
+	font-size: 12px;
+}
+
+.status-message p,
+.empty-state p {
+	margin: 5px 0 0;
+}
+
+.error-message {
+	border-color: #ead1d1;
+	background: #f9eeee;
+	color: #8b4d4d;
 }
 
 .pending-message {
 	margin: 16px 0 0;
-	color: #a66e2f !important;
-	font-size: 10px !important;
+	color: #a66e2f;
+	font-size: 10px;
 	line-height: 1.5;
+}
+
+.primary-button {
+	margin-top: 14px;
+	padding: 11px 18px;
+	border: 1px solid #52785f;
+	border-radius: 4px;
+	background: #52785f;
+	color: #fff;
+	font-family: inherit;
+	font-size: 11px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.primary-button:hover {
+	background: #44694f;
 }
 
 .back-link {
@@ -272,6 +435,10 @@ h1 {
 	color: #52785f;
 	font-size: 12px;
 	text-decoration: none;
+}
+
+.back-link:hover {
+	text-decoration: underline;
 }
 
 @media (max-width: 700px) {

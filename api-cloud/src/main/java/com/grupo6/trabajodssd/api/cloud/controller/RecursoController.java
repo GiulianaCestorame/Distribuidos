@@ -5,6 +5,8 @@ import com.grupo6.trabajodssd.api.cloud.dto.LiberarRequest;
 import com.grupo6.trabajodssd.api.cloud.service.RecursoService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import com.grupo6.trabajodssd.api.cloud.dto.RecursoInventarioResponse;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/recursos")
@@ -27,4 +29,28 @@ public class RecursoController {
         recursoService.liberarRecurso(request.recursoId());
         return ResponseEntity.ok().build();
     }
+	
+	@GetMapping
+	public ResponseEntity<List<RecursoInventarioResponse>> listarRecursos() {
+		List<RecursoInventarioResponse> recursos =
+				recursoService.listarDisponibles()
+						.stream()
+						.map(recurso -> new RecursoInventarioResponse(
+								recurso.getId(),
+								recurso.getOng() != null
+										? recurso.getOng().getId()
+										: null,
+								recurso.getOng() != null
+										? recurso.getOng().getNombre()
+										: null,
+								recurso.getTipoRecurso(),
+								recurso.getCantidadTotal(),
+								recurso.getCantidadComprometida(),
+								recurso.getCantidadDisponible(),
+								recurso.getEstado()
+						))
+						.toList();
+
+		return ResponseEntity.ok(recursos);
+	}
 }

@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import com.grupo6.trabajodssd.backend.dto.OfertaActualizacionRequestDto;
 
 import java.util.List;
 
@@ -44,4 +45,39 @@ public class OfertaController {
     public ResponseEntity<List<OfertaResponseDto>> obtenerTodasLasOfertas() {
         return ResponseEntity.ok(ofertaService.obtenerTodas());
     }
+	
+	@PutMapping("/ofertas/{ofertaId}")
+	public ResponseEntity<?> actualizarOferta(
+			@PathVariable Long ofertaId,
+			@Valid @RequestBody OfertaActualizacionRequestDto dto
+	) {
+		try {
+			return ResponseEntity.ok(
+					ofertaService.actualizarOferta(ofertaId, dto)
+			);
+		} catch (IllegalStateException e) {
+			return ResponseEntity.status(HttpStatus.CONFLICT)
+					.body(e.getMessage());
+		} catch (IllegalArgumentException e) {
+			return ResponseEntity.status(HttpStatus.NOT_FOUND)
+					.body(e.getMessage());
+		} catch (Exception e) {
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+					.body("Error al actualizar la oferta.");
+		}
+	}
+
+	@GetMapping("/ofertas/{ofertaId}/historial")
+	public ResponseEntity<?> obtenerHistorial(
+			@PathVariable Long ofertaId
+	) {
+		try {
+			return ResponseEntity.ok(
+					ofertaService.obtenerHistorial(ofertaId)
+			);
+		} catch (IllegalArgumentException e) {
+			return ResponseEntity.status(HttpStatus.NOT_FOUND)
+					.body(e.getMessage());
+		}
+	}
 }
