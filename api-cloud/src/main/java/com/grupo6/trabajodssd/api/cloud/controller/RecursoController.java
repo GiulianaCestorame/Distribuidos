@@ -26,7 +26,7 @@ public class RecursoController {
 
     @PostMapping("/liberar")
     public ResponseEntity<Void> liberar(@RequestBody LiberarRequest request) {
-        recursoService.liberarRecurso(request.recursoId());
+        recursoService.liberarRecurso(request.recursoId(), request.cantidad(), request.esConsumible());
         return ResponseEntity.ok().build();
     }
 	
