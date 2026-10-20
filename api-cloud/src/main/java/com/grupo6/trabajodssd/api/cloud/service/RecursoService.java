@@ -31,15 +31,36 @@ public class RecursoService {
     }
 
     @Transactional
-    public void liberarRecurso(Long recursoId) {
+    public void liberarRecurso(Long recursoId, Integer cantidadALiberar, boolean esConsumible) {
         RecursoNacional recurso = recursoRepository.findByIdForUpdate(recursoId)
-                .orElseThrow(() -> new IllegalArgumentException("Recurso no encontrado"));
-        if (recurso.getCantidadComprometida() > 0) {
-            recurso.setCantidadComprometida(0);
-            recurso.setCantidadDisponible(recurso.getCantidadDisponible() + recurso.getCantidadComprometida());
-            recurso.setEstado(RecursoEstado.LIBERADO);
-            recursoRepository.save(recurso);
+                .orElseThrow(() -> new IllegalArgumentException("Recurso no encontrado ID: " + recursoId));
+
+        if (cantidadALiberar <= 0) {
+            throw new IllegalArgumentException("La cantidad a liberar debe ser mayor a 0");
         }
+
+        if (recurso.getCantidadComprometida() < cantidadALiberar) {
+            throw new IllegalStateException("No se puede liberar más cantidad que la comprometida actualmente");
+        }
+
+        recurso.setCantidadComprometida(recurso.getCantidadComprometida() - cantidadALiberar);
+
+        if (esConsumible) {
+            // Se uso en la emergencia -> Se reduce del stock total definitivo
+            recurso.setCantidadTotal(recurso.getCantidadTotal() - cantidadALiberar);
+        } else {
+            recurso.setCantidadDisponible(recurso.getCantidadDisponible() + cantidadALiberar);
+        }
+
+        if (recurso.getCantidadComprometida() == 0) {
+            recurso.setEstado(recurso.getCantidadDisponible() > 0
+                    ? RecursoEstado.DISPONIBLE
+                    : RecursoEstado.AGOTADO);
+        } else {
+            recurso.setEstado(RecursoEstado.PARCIALMENTE_COMPROMETIDO);
+        }
+
+        recursoRepository.save(recurso);
     }
 
     @Transactional(readOnly = true)
