@@ -3,5 +3,7 @@ package com.grupo6.trabajodssd.api.cloud.model;
 public enum RecursoEstado {
     DISPONIBLE,
     BLOQUEADO,
-    LIBERADO
+    LIBERADO,
+    PARCIALMENTE_COMPROMETIDO,
+    AGOTADO
 }
