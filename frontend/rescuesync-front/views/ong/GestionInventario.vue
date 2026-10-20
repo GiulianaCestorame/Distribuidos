@@ -1,108 +1,138 @@
+<script setup>
+import { onMounted, ref } from 'vue'
+
+const apiBaseUrl = 'http://localhost:8082/api'
+
+const recursos = ref([])
+const cargando = ref(true)
+const errorCarga = ref('')
+
+async function cargarInventario() {
+	cargando.value = true
+	errorCarga.value = ''
+
+	try {
+		const response = await fetch(`${apiBaseUrl}/inventario/recursos`)
+
+		if (!response.ok) {
+			throw new Error(
+				`No se pudo consultar el inventario (HTTP ${response.status}).`
+			)
+		}
+
+		const datos = await response.json()
+
+		if (!Array.isArray(datos)) {
+			throw new Error('El servidor devolvió un formato de datos inesperado.')
+		}
+
+		recursos.value = datos
+	} catch (err) {
+		console.error('Error al cargar el inventario:', err)
+		errorCarga.value =
+			err.message || 'No se pudo cargar el inventario.'
+	} finally {
+		cargando.value = false
+	}
+}
+
+onMounted(cargarInventario)
+</script>
+
 <template>
 	<main class="ong-view">
 		<header class="topbar">
-			<RouterLink class="brand-lockup" to="/" aria-label="RescueSync, volver al acceso">
+			<RouterLink
+				class="brand-lockup"
+				to="/"
+				aria-label="RescueSync, volver al acceso"
+			>
 				<span class="brand-mark" aria-hidden="true">R</span>
 				<span>RescueSync</span>
 			</RouterLink>
 		</header>
 
 		<div class="ong-view-inner">
-			<p class="eyebrow">Portal de organizaciones <span>/</span> Recursos</p>
+			<p class="eyebrow">
+				Portal de organizaciones <span>/</span> Recursos
+			</p>
 
-			<h1>Gestionar inventario</h1>
+			<h1>Inventario de recursos</h1>
 
-			<p>
-				Consultá los recursos disponibles y aquellos que se encuentran reservados por ofertas aceptadas.
+			<p class="intro">
+				Consultá las existencias totales, las cantidades comprometidas
+				y los recursos disponibles para nuevas emergencias.
 			</p>
 
 			<section class="inventory-section">
 				<div class="section-header">
 					<div>
 						<p class="section-kicker">Estado de los recursos</p>
-						<h2>Inventario de la organización</h2>
+						<h2>Recursos registrados</h2>
 					</div>
+
 					<span class="section-index">01</span>
 				</div>
 
-				<div class="inventory-table">
+				<div v-if="cargando" class="message">
+					Cargando inventario...
+				</div>
+
+				<div v-else-if="errorCarga" class="message error-message">
+					<p>{{ errorCarga }}</p>
+
+					<button
+						type="button"
+						class="secondary-button"
+						@click="cargarInventario"
+					>
+						Reintentar
+					</button>
+				</div>
+
+				<div v-else-if="recursos.length === 0" class="message">
+					No hay recursos registrados en el inventario.
+				</div>
+
+				<div v-else class="inventory-table">
 					<div class="table-row table-header">
-						<span>Recurso</span>
+						<span>Recurso y organización</span>
 						<span>Disponible</span>
-						<span>Reservado</span>
+						<span>Comprometido</span>
 						<span>Total</span>
 					</div>
 
-					<div class="table-row">
-						<span class="resource-name">--</span>
-						<span>--</span>
-						<span>--</span>
-						<span>--</span>
+					<div
+						v-for="recurso in recursos"
+						:key="recurso.id"
+						class="table-row"
+					>
+						<span class="resource-name">
+							{{ recurso.tipoRecurso }}
+
+							<small class="resource-owner">
+								{{ recurso.ongNombre || 'ONG sin identificar' }}
+							</small>
+						</span>
+
+						<span>{{ recurso.cantidadDisponible }}</span>
+						<span>{{ recurso.cantidadComprometida }}</span>
+						<span>{{ recurso.cantidadTotal }}</span>
 					</div>
-
-					<div class="table-row">
-						<span class="resource-name">--</span>
-						<span>--</span>
-						<span>--</span>
-						<span>--</span>
-					</div>
-
-					<div class="table-row">
-						<span class="resource-name">--</span>
-						<span>--</span>
-						<span>--</span>
-						<span>--</span>
-					</div>
-				</div>
-
-				<p class="pending-message">
-					⚠️Está vacío porque no hay de donde conectar al back por ahora, no porque no ande⚠️
-				</p>
-			</section>
-
-			<section class="inventory-section">
-				<div class="section-header">
-					<div>
-						<p class="section-kicker">Actualización</p>
-						<h2>Modificar cantidades</h2>
-					</div>
-					<span class="section-index">02</span>
-				</div>
-
-				<div class="form-grid">
-					<label>
-						Recurso
-						<select disabled>
-							<option>Seleccioná un recurso</option>
-						</select>
-					</label>
-
-					<label>
-						Nueva cantidad
-						<input
-							type="number"
-							min="0"
-							placeholder="Cantidad"
-							disabled
-						>
-					</label>
 				</div>
 
 				<button
+					v-if="!cargando && !errorCarga"
 					type="button"
-					class="primary-button"
-					disabled
+					class="secondary-button refresh-button"
+					@click="cargarInventario"
 				>
-					Actualizar inventario
+					Actualizar consulta
 				</button>
-
-				<p class="pending-message">
-					⚠️No anda por no haber conexión al back ⚠️
-				</p>
 			</section>
 
 			<RouterLink to="/ong" class="back-link">
-				← Volver al panel principal
+				Volver al panel principal
 			</RouterLink>
 		</div>
 	</main>
@@ -177,7 +207,7 @@ h1 {
 	font-weight: 400;
 }
 
-.ong-view-inner > p {
+.intro {
 	color: #718078;
 	font-size: 13px;
 	line-height: 1.55;
@@ -201,7 +231,7 @@ h1 {
 .section-kicker {
 	margin: 0;
 	color: #718078;
-	font-size: 9px !important;
+	font-size: 9px;
 	font-weight: 750;
 	letter-spacing: .12em;
 	text-transform: uppercase;
@@ -224,15 +254,18 @@ h1 {
 .inventory-table {
 	margin-top: 18px;
 	border: 1px solid #e4e9e3;
+	overflow-x: auto;
 }
 
 .table-row {
 	display: grid;
 	grid-template-columns: 2fr 1fr 1fr 1fr;
+	gap: 8px;
 	padding: 14px 16px;
 	border-bottom: 1px solid #e7ece7;
 	color: #718078;
 	font-size: 11px;
+	align-items: center;
 }
 
 .table-row:last-child {
@@ -244,58 +277,61 @@ h1 {
 	background: #f5f7f4;
 	font-size: 9px;
 	font-weight: 750;
-	letter-spacing: .08em;
+	letter-spacing: .06em;
 	text-transform: uppercase;
 }
 
 .resource-name {
 	color: #2d4439;
 	font-weight: 650;
+	overflow-wrap: anywhere;
 }
 
-.pending-message {
-	margin: 16px 0 0;
-	color: #a66e2f !important;
-	font-size: 10px !important;
-	line-height: 1.5;
-}
-
-.form-grid {
-	margin-top: 20px;
-	display: grid;
-	grid-template-columns: 1fr 1fr;
-	gap: 14px;
-}
-
-.form-grid label {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	color: #718078;
+.resource-owner {
+	display: block;
+	margin-top: 4px;
+	color: #8a958d;
 	font-size: 10px;
-	font-weight: 700;
+	font-weight: 400;
 }
 
-.form-grid input,
-.form-grid select {
-	padding: 11px 12px;
-	border: 1px solid #d8e0d9;
+.message {
+	margin-top: 18px;
+	padding: 16px;
+	border: 1px solid #e4e9e3;
 	background: #fffefa;
-	color: #2d4439;
-	font: inherit;
+	color: #718078;
+	font-size: 12px;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
 }
 
-.primary-button {
-	margin-top: 20px;
-	padding: 11px 18px;
-	border: 0;
-	background: #537b62;
-	color: white;
-	font-family: "Aptos", "Segoe UI", sans-serif;
+.message p {
+	margin: 0;
+}
+
+.error-message {
+	color: #9a5d50;
+}
+
+.secondary-button {
+	padding: 9px 12px;
+	border: 1px solid #d8e0d9;
+	border-radius: 3px;
+	background: #fffefa;
+	color: #52785f;
+	font-family: inherit;
 	font-size: 11px;
 	font-weight: 700;
-	cursor: not-allowed;
-	opacity: .55;
+	cursor: pointer;
+}
+
+.secondary-button:hover {
+	background: #f2f6f2;
+}
+
+.refresh-button {
+	margin-top: 16px;
 }
 
 .back-link {
@@ -312,17 +348,23 @@ h1 {
 	}
 
 	.ong-view-inner {
-		padding: 28px;
+		padding: 28px 18px;
+	}
+
+	.inventory-section {
+		padding: 18px 12px;
 	}
 
 	.table-row {
 		grid-template-columns: 1.5fr 1fr 1fr 1fr;
-		padding: 12px 10px;
+		gap: 5px;
+		padding: 12px 8px;
 		font-size: 10px;
 	}
 
-	.form-grid {
-		grid-template-columns: 1fr;
+	.table-header {
+		font-size: 8px;
+		letter-spacing: .01em;
 	}
 }
 </style>

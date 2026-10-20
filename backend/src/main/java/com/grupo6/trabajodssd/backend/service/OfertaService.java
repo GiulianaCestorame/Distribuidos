@@ -15,6 +15,12 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import com.grupo6.trabajodssd.backend.dto.OfertaActualizacionRequestDto;
+import com.grupo6.trabajodssd.backend.dto.OfertaVersionResponseDto;
+import com.grupo6.trabajodssd.backend.models.OfertaVersion;
+import com.grupo6.trabajodssd.backend.repositories.OfertaVersionRepository;
+import java.time.LocalDateTime;
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -23,6 +29,7 @@ public class OfertaService {
     private final LoteRepository loteRepository;
     private final OfertaRepository ofertaRepository;
     private final EmergenciaService emergenciaService;
+	private final OfertaVersionRepository ofertaVersionRepository;
 
     @Transactional
     public OfertaResponseDto registrarOferta(Long loteId, OfertaRequestDto dto) {
@@ -60,4 +67,90 @@ public class OfertaService {
                 .map(emergenciaService::mapearOfertaADto)
                 .collect(Collectors.toList());
     }
+	
+	@Transactional
+	public OfertaResponseDto actualizarOferta(
+			Long ofertaId,
+			OfertaActualizacionRequestDto dto
+	) {
+		Oferta oferta = ofertaRepository.findById(ofertaId)
+				.orElseThrow(() ->
+						new IllegalArgumentException(
+								"Oferta no encontrada con ID: " + ofertaId
+						)
+				);
+
+		Lote lote = oferta.getLote();
+
+		if (lote.getEmergencia().getEstado()
+				!= EstadoEmergencia.CONVOCATORIA_ABIERTA) {
+			throw new IllegalStateException(
+					"No se puede modificar la oferta porque la convocatoria no está abierta."
+			);
+		}
+
+		ofertaVersionRepository.save(
+				OfertaVersion.builder()
+						.oferta(oferta)
+						.ongNombre(oferta.getOngNombre())
+						.recursoOfrecido(oferta.getRecursoOfrecido())
+						.cantidadOfrecida(oferta.getCantidadOfrecida())
+						.observaciones(oferta.getObservaciones())
+						.fechaModificacion(LocalDateTime.now())
+						.build()
+		);
+
+		int cantidadAnterior = oferta.getCantidadOfrecida();
+		int cantidadNueva = dto.cantidadOfrecida();
+
+		int cantidadCubiertaActual = lote.getCantidadCubierta() != null
+				? lote.getCantidadCubierta()
+				: 0;
+
+		lote.setCantidadCubierta(
+				Math.max(
+						0,
+						cantidadCubiertaActual
+								- cantidadAnterior
+								+ cantidadNueva
+				)
+		);
+
+		loteRepository.save(lote);
+
+		oferta.setRecursoOfrecido(dto.recursoOfrecido().trim());
+		oferta.setCantidadOfrecida(cantidadNueva);
+		oferta.setObservaciones(
+				dto.observaciones() != null
+						? dto.observaciones().trim()
+						: ""
+		);
+
+		Oferta actualizada = ofertaRepository.save(oferta);
+
+		return emergenciaService.mapearOfertaADto(actualizada);
+	}
+
+	@Transactional(readOnly = true)
+	public List<OfertaVersionResponseDto> obtenerHistorial(Long ofertaId) {
+		if (!ofertaRepository.existsById(ofertaId)) {
+			throw new IllegalArgumentException(
+					"Oferta no encontrada con ID: " + ofertaId
+			);
+		}
+
+		return ofertaVersionRepository
+				.findByOferta_IdOrderByFechaModificacionDesc(ofertaId)
+				.stream()
+				.map(version -> new OfertaVersionResponseDto(
+						version.getId(),
+						version.getOferta().getId(),
+						version.getOngNombre(),
+						version.getRecursoOfrecido(),
+						version.getCantidadOfrecida(),
+						version.getObservaciones(),
+						version.getFechaModificacion()
+				))
+				.toList();
+	}
 }
