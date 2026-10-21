@@ -1,6 +1,7 @@
 package com.grupo6.trabajodssd.backend.controller;
 
 import com.grupo6.trabajodssd.backend.dto.EmergenciaDetalleDto;
+import com.grupo6.trabajodssd.backend.jwt.JwtUtil;
 import com.grupo6.trabajodssd.backend.models.Emergencia;
 import com.grupo6.trabajodssd.backend.repositories.EmergenciaRepository;
 import com.grupo6.trabajodssd.backend.service.BonitaService;
@@ -22,16 +23,20 @@ public class EmergenciaController {
     private final BonitaService bonitaService;
     private final EmergenciaRepository emergenciaRepository;
     private final EmergenciaService emergenciaService;
+    private final JwtUtil jwtUtil;
 
     @PostMapping("/registrar")
-    public ResponseEntity<?> registrarNuevaEmergencia(@RequestBody Emergencia emergencia) {
+    public ResponseEntity<?> registrarNuevaEmergencia(@RequestBody Emergencia emergencia, @RequestHeader("Authorization") String authHeader) {
         HttpHeaders authHeaders = null;
         try {
 
-            authHeaders = bonitaService.login("lucas.op", "1234");
+            String token = authHeader.replace("Bearer ", "");
+            String username = jwtUtil.extractUsername(token);
+            String password = jwtUtil.extractPassword(token);
+
+            authHeaders = bonitaService.login(username, password);
 
             String caseId = bonitaService.iniciarProceso(authHeaders, "RescueSync - Orquestación de Emergencia");
-            System.out.println(caseId);
             emergencia.setCaseId(caseId);
             Emergencia nuevaEmergencia = emergenciaRepository.save(emergencia);
 
@@ -43,9 +48,9 @@ public class EmergenciaController {
                     "java.lang.Long"
             );
 
-            bonitaService.completarTarea(authHeaders, caseId, "1. Registrar Emergencia", "lucas.op");
+            bonitaService.completarTarea(authHeaders, caseId, "1. Registrar Emergencia", username);
 
-            return ResponseEntity.ok("Emergencia registrada y derivada al Coordinador Regional.");
+            return ResponseEntity.ok("Emergencia registrada por" + username + "y derivada al Coordinador Regional.");
 
         } catch (Exception e) {
             e.printStackTrace();
