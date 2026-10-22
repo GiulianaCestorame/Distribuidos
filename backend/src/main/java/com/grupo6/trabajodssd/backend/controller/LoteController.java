@@ -3,6 +3,9 @@ package com.grupo6.trabajodssd.backend.controller;
 import com.grupo6.trabajodssd.backend.dto.EmergenciaDetalleDto;
 import com.grupo6.trabajodssd.backend.dto.LoteRequestDto;
 import com.grupo6.trabajodssd.backend.dto.LoteResponseDto;
+import com.grupo6.trabajodssd.backend.models.Usuario;
+import com.grupo6.trabajodssd.backend.models.enums.Rol;
+import com.grupo6.trabajodssd.backend.service.AuthenticatedUserService;
 import com.grupo6.trabajodssd.backend.service.LoteService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -18,14 +21,17 @@ import java.util.List;
 public class LoteController {
 
     private final LoteService loteService;
+    private final AuthenticatedUserService authenticatedUserService;
 
     @PostMapping("/{id}/lotes")
     public ResponseEntity<?> generarLotes(
             @PathVariable Long id,
             @Valid @RequestBody List<LoteRequestDto> lotesDto,
-            @RequestHeader("Authorization") String authHeader) {
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        Usuario usuario = authenticatedUserService.requireUser(authHeader);
+        authenticatedUserService.requireRole(usuario, Rol.CENTRO_COORDINADOR);
         try {
-            List<LoteResponseDto> creados = loteService.generarLotes(id, lotesDto, authHeader);
+            List<LoteResponseDto> creados = loteService.generarLotes(id, lotesDto, authHeader, usuario);
             return ResponseEntity.status(HttpStatus.CREATED).body(creados);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
@@ -37,9 +43,11 @@ public class LoteController {
 
     @PostMapping("/{id}/publicar-convocatoria")
     public ResponseEntity<?> publicarConvocatoria(@PathVariable Long id,
-                                                  @RequestHeader("Authorization") String authHeader) {
+                                                  @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        Usuario usuario = authenticatedUserService.requireUser(authHeader);
+        authenticatedUserService.requireRole(usuario, Rol.CENTRO_COORDINADOR);
         try {
-            EmergenciaDetalleDto actualizada = loteService.publicarConvocatoria(id, authHeader);
+            EmergenciaDetalleDto actualizada = loteService.publicarConvocatoria(id, authHeader, usuario);
             return ResponseEntity.ok(actualizada);
         } catch (IllegalStateException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
@@ -50,7 +58,10 @@ public class LoteController {
     }
 
     @GetMapping("/{id}/lotes")
-    public ResponseEntity<List<LoteResponseDto>> obtenerLotes(@PathVariable Long id) {
-        return ResponseEntity.ok(loteService.obtenerLotesPorEmergencia(id));
+    public ResponseEntity<List<LoteResponseDto>> obtenerLotes(
+            @PathVariable Long id,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        Usuario usuario = authenticatedUserService.requireUser(authHeader);
+        return ResponseEntity.ok(loteService.obtenerLotesPorEmergencia(id, usuario));
     }
 }

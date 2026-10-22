@@ -249,7 +249,12 @@ async function cargarEmergencias() {
 
 	try {
 		const response = await fetch(
-			`${apiBaseUrl}/emergencias/convocatorias`
+			`${apiBaseUrl}/emergencias/convocatorias`,
+			{
+				headers: {
+					Authorization: `Bearer ${localStorage.getItem('auth_token')}`,
+				},
+			}
 		);
 
 		if (!response.ok) {

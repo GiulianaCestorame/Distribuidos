@@ -12,7 +12,11 @@ async function cargarInventario() {
 	errorCarga.value = ''
 
 	try {
-		const response = await fetch(`${apiBaseUrl}/inventario/recursos`)
+		const response = await fetch(`${apiBaseUrl}/inventario/recursos`, {
+			headers: {
+				Authorization: `Bearer ${localStorage.getItem('auth_token')}`,
+			},
+		})
 
 		if (!response.ok) {
 			throw new Error(

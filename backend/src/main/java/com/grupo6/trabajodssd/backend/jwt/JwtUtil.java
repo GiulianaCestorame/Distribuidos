@@ -23,25 +23,36 @@ public class JwtUtil {
         this.key = Keys.hmacShaKeyFor(secretKey.getBytes(StandardCharsets.UTF_8));
     }
 
-    // Modificá generateToken para que reciba también el password:
-    public String generateToken(String username, String password) {
+    public String generateToken(Long userId, String username, String sessionId) {
         return Jwts.builder()
-                .setSubject(username)
-                .claim("password", password)
+                .setSubject(userId.toString())
+                .claim("username", username)
+                .setId(sessionId)
                 .setIssuedAt(new Date())
                 .setExpiration(new Date(System.currentTimeMillis() + 1000 * 60 * 60 * 24))
                 .signWith(key, SignatureAlgorithm.HS256)
                 .compact();
     }
 
-    // Agregá este método nuevo abajo de extractUsername:
-    public String extractPassword(String token) {
-        return Jwts.parserBuilder()
+    public String extractToken(String authorizationHeader) {
+        if (authorizationHeader == null || !authorizationHeader.startsWith("Bearer ")) {
+            throw new IllegalArgumentException("Se requiere un token Bearer.");
+        }
+        String token = authorizationHeader.substring(7).trim();
+        if (token.isEmpty()) {
+            throw new IllegalArgumentException("El token Bearer está vacío.");
+        }
+        return token;
+    }
+
+    public Long extractUserId(String token) {
+        String userId = Jwts.parserBuilder()
                 .setSigningKey(key)
                 .build()
                 .parseClaimsJws(token)
                 .getBody()
-                .get("password", String.class);
+                .getSubject();
+        return Long.valueOf(userId);
     }
 
     public String extractUsername(String token) {
@@ -50,7 +61,25 @@ public class JwtUtil {
                 .build()
                 .parseClaimsJws(token)
                 .getBody()
-                .getSubject();
+                .get("username", String.class);
+    }
+
+    public String extractSessionId(String token) {
+        return Jwts.parserBuilder()
+                .setSigningKey(key)
+                .build()
+                .parseClaimsJws(token)
+                .getBody()
+                .getId();
+    }
+
+    public Date extractExpiration(String token) {
+        return Jwts.parserBuilder()
+                .setSigningKey(key)
+                .build()
+                .parseClaimsJws(token)
+                .getBody()
+                .getExpiration();
     }
 
     public boolean validateToken(String token, String username) {

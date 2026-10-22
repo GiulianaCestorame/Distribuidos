@@ -72,7 +72,11 @@ const cargarConvocatorias = async () => {
 	errorConvocatorias.value = false
 
 	try {
-		const response = await fetch(`${API_URL}/emergencias/convocatorias`)
+		const response = await fetch(`${API_URL}/emergencias/convocatorias`, {
+			headers: {
+				Authorization: `Bearer ${localStorage.getItem('auth_token')}`,
+			},
+		})
 
 		if (!response.ok) {
 			throw new Error('No se pudieron obtener las convocatorias')

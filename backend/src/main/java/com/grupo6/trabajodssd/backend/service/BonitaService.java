@@ -7,8 +7,10 @@ import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.util.UriComponentsBuilder;
 import org.springframework.web.client.RestTemplate;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @Log4j2
@@ -35,6 +37,8 @@ public class BonitaService {
 
         asignarTarea(auth, taskId, userId);
         ejecutarTarea(auth, taskId);
+        log.info("Tarea '{}' (id {}) completada en el caso {} por '{}'.",
+                taskName, taskId, caseId, username);
     }
 
     public void logout(HttpHeaders auth) {
@@ -128,32 +132,67 @@ public class BonitaService {
     }
 
     private String buscarIdTarea(HttpHeaders auth, String caseId, String taskName) throws Exception {
-        String url = BONITA_URL + "/API/bpm/humanTask?f=caseId=" + caseId;
+        String url = UriComponentsBuilder
+                .fromUriString(BONITA_URL + "/API/bpm/humanTask")
+                .queryParam("f", "caseId=" + caseId)
+                .queryParam("f", "name=" + taskName)
+                .build()
+                .encode()
+                .toUriString();
+
         for (int i = 0; i < 5; i++) {
             ResponseEntity<String> res = rest.exchange(url, HttpMethod.GET, new HttpEntity<>(auth), String.class);
             JsonNode root = json.readTree(res.getBody());
-            if (!root.isEmpty()) {
-                JsonNode task = root.get(0);
-                String state = task.get("state").asText();
-
-                if ("ready".equalsIgnoreCase(state)) {
-                    return task.get("id").asText();
-                }
+            String readyTaskId = findReadyTaskId(root, taskName);
+            if (readyTaskId != null) {
+                return readyTaskId;
             }
-            Thread.sleep(800);
+            try {
+                Thread.sleep(800);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new Exception("Interrumpida la espera de la tarea '" + taskName
+                        + "' en el caso " + caseId + ".", e);
+            }
         }
-        throw new Exception("Tarea no encontrada");
+        throw new IllegalStateException("No se encontró una tarea Bonita en estado 'ready' con nombre '"
+                + taskName + "' para el caso " + caseId + ".");
+    }
+
+    static String findReadyTaskId(JsonNode tasks, String taskName) {
+        if (tasks == null || !tasks.isArray()) {
+            return null;
+        }
+        for (JsonNode task : tasks) {
+            if (task.hasNonNull("id")
+                    && taskName.equalsIgnoreCase(task.path("name").asText())
+                    && "ready".equalsIgnoreCase(task.path("state").asText())) {
+                return task.get("id").asText();
+            }
+        }
+        return null;
     }
 
     private String buscarIdUsuario(HttpHeaders auth, String username) throws Exception {
         String url = BONITA_URL + "/API/identity/user?f=userName=" + username;
         ResponseEntity<String> res = rest.exchange(url, HttpMethod.GET, new HttpEntity<>(auth), String.class);
-        return json.readTree(res.getBody()).get(0).get("id").asText();
+        JsonNode users = json.readTree(res.getBody());
+        if (users == null || !users.isArray() || users.isEmpty() || !users.get(0).hasNonNull("id")) {
+            throw new IllegalStateException("No se encontró el usuario Bonita '" + username + "'.");
+        }
+        return users.get(0).get("id").asText();
     }
 
     private void asignarTarea(HttpHeaders auth, String taskId, String userId) {
         String url = BONITA_URL + "/API/bpm/humanTask/" + taskId;
-        rest.exchange(url, HttpMethod.PUT, new HttpEntity<>("{\"assigned_id\":\"" + userId + "\"}", auth), String.class);
+        HttpHeaders headers = new HttpHeaders();
+        headers.putAll(auth);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        rest.exchange(
+                url,
+                HttpMethod.PUT,
+                new HttpEntity<>(Map.of("assigned_id", userId), headers),
+                String.class);
     }
 
     private void ejecutarTarea(HttpHeaders auth, String taskId) {

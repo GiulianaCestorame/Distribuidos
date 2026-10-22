@@ -9,5 +9,8 @@ import java.util.Optional;
 
 public interface EmergenciaRepository extends JpaRepository<Emergencia, Long> {
     List<Emergencia> findAllByEstado(EstadoEmergencia estado);
+    List<Emergencia> findAllByUsuario_Id(Long usuarioId);
+    List<Emergencia> findAllByUsuario_IdAndEstado(Long usuarioId, EstadoEmergencia estado);
+    Optional<Emergencia> findByIdAndUsuario_Id(Long id, Long usuarioId);
     Optional<Emergencia> findByCaseId(String caseId);
 }

@@ -1,31 +1,26 @@
 package com.grupo6.trabajodssd.backend.auth;
 
+import java.util.Map;
+
 public class BonitaUserConnection {
-    public static String[] getBonitaUser(String emailDomain) {
-        String[] bonitaUserData = new String[2];
+    private static final Map<String, Credentials> ACCOUNTS = Map.of(
+            "ong", new Credentials("carlos.ong", "1234"),
+            "coo", new Credentials("john.coord", "1234"),
+            "mun", new Credentials("lucas.op", "1234"),
+            "admin", new Credentials("juana.direc", "1234")
+    );
 
-        switch (emailDomain) {
-            case "ong":
-                bonitaUserData[0] = "carlos.ong";
-                bonitaUserData[1] = "1234";
-                break;
-            case "coo":
-                bonitaUserData[0] = "john.coord";
-                bonitaUserData[1] = "1234";
-                break;
-            case "mun":
-                bonitaUserData[0] = "lucas.op";
-                bonitaUserData[1] = "1234";
-                break;
-            case "admin":
-                bonitaUserData[0] = "juana.direc";
-                bonitaUserData[1] = "1234";
-                break;
-            default:
-                bonitaUserData[0] = "juana.direc";
-                bonitaUserData[1] = "1234";
+    private BonitaUserConnection() {
+    }
+
+    public static Credentials getBonitaUser(String emailDomain) {
+        Credentials credentials = ACCOUNTS.get(emailDomain);
+        if (credentials == null) {
+            throw new IllegalArgumentException("El dominio no tiene una cuenta Bonita asociada.");
         }
+        return credentials;
+    }
 
-        return bonitaUserData;
+    public record Credentials(String username, String password) {
     }
 }

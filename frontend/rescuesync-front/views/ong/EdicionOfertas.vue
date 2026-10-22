@@ -50,7 +50,12 @@ async function cargarHistorial(ofertaId) {
 
 	try {
 		const response = await fetch(
-			`${apiBaseUrl}/ofertas/${ofertaId}/historial`
+			`${apiBaseUrl}/ofertas/${ofertaId}/historial`,
+			{
+				headers: {
+					Authorization: `Bearer ${localStorage.getItem('auth_token')}`,
+				},
+			}
 		)
 
 		if (!response.ok) {
@@ -183,7 +188,11 @@ function formatearFecha(fecha) {
 
 onMounted(async () => {
 	try {
-		const response = await fetch(`${apiBaseUrl}/ofertas`)
+		const response = await fetch(`${apiBaseUrl}/ofertas`, {
+			headers: {
+				Authorization: `Bearer ${localStorage.getItem('auth_token')}`,
+			},
+		})
 
 		if (!response.ok) {
 			throw new Error('Error al obtener las ofertas.')

@@ -322,7 +322,11 @@ async function loadEmergencies() {
   }
 
   try {
-    const response = await fetch(`${apiBaseUrl}/emergencias`)
+    const response = await fetch(`${apiBaseUrl}/emergencias`, {
+      headers: {
+        Authorization: `Bearer ${localStorage.getItem('auth_token')}`,
+      },
+    })
 
     if (!response.ok) {
       throw new Error('No se pudieron cargar las emergencias.')
@@ -494,6 +498,9 @@ async function publishCall() {
       `${apiBaseUrl}/emergencias/${selectedEmergency.value.id}/publicar-convocatoria`,
       {
         method: 'POST',
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem('auth_token')}`,
+        },
       }
     )
 

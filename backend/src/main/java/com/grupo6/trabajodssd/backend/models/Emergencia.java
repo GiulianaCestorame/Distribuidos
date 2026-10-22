@@ -43,6 +43,10 @@ public class Emergencia {
     @Column(nullable = false)
     private LocalDateTime fechaCreacion;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "usuario_id")
+    private Usuario usuario;
+
     @OneToMany(mappedBy = "emergencia", cascade = CascadeType.ALL, orphanRemoval = true)
     @JsonManagedReference
     private List<Lote> lotes = new ArrayList<>();

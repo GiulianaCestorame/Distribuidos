@@ -15,17 +15,6 @@ const handleLogin = async () => {
   isLoading.value = true // Comienza el proceso del Login
   errorMessage.value = ''
 
-  let rolUsuario = 'OPERADOR_MUNICIPAL'
-
-  // PROVISORIO: El usuario tiene el rol que aparece en su @.
-  if (email.value.includes("@ong")) {
-    rolUsuario = 'REPRESENTANTE_ONG'
-  } else if (email.value.includes("@mun")) {
-    rolUsuario = 'OPERADOR_MUNICIPAL'
-  } else if (email.value.includes("@coo")) {
-    rolUsuario = 'CENTRO_COORDINADOR'
-  }
-
   try {
     const response = await fetch('http://localhost:8082/api/auth/login', {
       method: 'POST',
@@ -43,14 +32,22 @@ const handleLogin = async () => {
     }
 
     const data = await response.json()
+    const profileResponse = await fetch('http://localhost:8082/api/auth/me', {
+      headers: {
+        Authorization: `Bearer ${data.token}`
+      }
+    })
 
-    // Guardamos el token real que viene en JwtResponse y el rol calculado por el @
+    if (!profileResponse.ok) {
+      throw new Error('No se pudieron cargar los datos del usuario.')
+    }
+
+    const user = await profileResponse.json()
     localStorage.setItem('auth_token', data.token)
-    localStorage.setItem('user_role', rolUsuario)
+    localStorage.setItem('user_role', user.rol)
+    localStorage.setItem('auth_user', JSON.stringify(user))
 
-    console.log('Login exitoso. Token recibido.')
-
-    if (rolUsuario === 'REPRESENTANTE_ONG') {
+    if (user.rol === 'REPRESENTANTE_ONG') {
       router.push({ name: 'panel-ong' })
     } else {
       router.go(0)
@@ -58,7 +55,7 @@ const handleLogin = async () => {
 
   } catch (error) {
     if (error instanceof TypeError || error.message.includes('Failed to fetch')) {
-      errorMessage.value = 'Usuario o contraseña inválidos.'  
+      errorMessage.value = 'No se pudo conectar con el servidor.'
     } else {
       errorMessage.value = error.message
     }

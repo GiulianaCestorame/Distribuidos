@@ -21,12 +21,12 @@ public class DataInitializer {
         
         return args -> {
             // 1. Crear usuario de prueba si no existe
-            if (userRepository.findByUsername("admin").isEmpty()) {
-                User admin = new User();
-                admin.setUsername("admin");
-                admin.setPassword(passwordEncoder.encode("admin123"));
-                userRepository.save(admin);
-                System.out.println("Usuario 'admin' creado correctamente.");
+            if (userRepository.findByUsername("juana.direc").isEmpty()) {
+                User juana = new User();
+                juana.setUsername("juana.direc");
+                juana.setPassword(passwordEncoder.encode("1234"));
+                userRepository.save(juana);
+                System.out.println("Usuario 'juana.direc' creado correctamente.");
             }
 
             // 2. Crear ONG de prueba para el endpoint /api/ongs/validar
@@ -39,6 +39,31 @@ public class DataInitializer {
                         .build();
                 ongRepository.save(ong);
                 System.out.println("ONG de prueba inicializada (ID: " + ong.getId() + ").");
+            }
+            
+            // 3. Crear usuarios que representen a los de la organización de Bonita
+            if (userRepository.findByUsername("carlos.ong").isEmpty()) {
+                User carlos = new User();
+                carlos.setUsername("carlos.ong");
+                carlos.setPassword(passwordEncoder.encode("1234"));
+                userRepository.save(carlos);
+                System.out.println("Usuario 'carlos.ong' creado correctamente.");
+            }
+
+            if (userRepository.findByUsername("john.coord").isEmpty()) {
+                User john = new User();
+                john.setUsername("john.coord");
+                john.setPassword(passwordEncoder.encode("1234"));
+                userRepository.save(john);
+                System.out.println("Usuario 'john.coord' creado correctamente.");
+            }
+
+            if (userRepository.findByUsername("lucas.op").isEmpty()) {
+                User lucas = new User();
+                lucas.setUsername("lucas.op");
+                lucas.setPassword(passwordEncoder.encode("1234"));
+                userRepository.save(lucas);
+                System.out.println("Usuario 'lucas.op' creado correctamente.");
             }
         };
     }
