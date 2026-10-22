@@ -22,9 +22,10 @@ public class LoteController {
     @PostMapping("/{id}/lotes")
     public ResponseEntity<?> generarLotes(
             @PathVariable Long id,
-            @Valid @RequestBody List<LoteRequestDto> lotesDto) {
+            @Valid @RequestBody List<LoteRequestDto> lotesDto,
+            @RequestHeader("Authorization") String authHeader) {
         try {
-            List<LoteResponseDto> creados = loteService.generarLotes(id, lotesDto);
+            List<LoteResponseDto> creados = loteService.generarLotes(id, lotesDto, authHeader);
             return ResponseEntity.status(HttpStatus.CREATED).body(creados);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
@@ -35,9 +36,10 @@ public class LoteController {
     }
 
     @PostMapping("/{id}/publicar-convocatoria")
-    public ResponseEntity<?> publicarConvocatoria(@PathVariable Long id) {
+    public ResponseEntity<?> publicarConvocatoria(@PathVariable Long id,
+                                                  @RequestHeader("Authorization") String authHeader) {
         try {
-            EmergenciaDetalleDto actualizada = loteService.publicarConvocatoria(id);
+            EmergenciaDetalleDto actualizada = loteService.publicarConvocatoria(id, authHeader);
             return ResponseEntity.ok(actualizada);
         } catch (IllegalStateException e) {
             return ResponseEntity.badRequest().body(e.getMessage());

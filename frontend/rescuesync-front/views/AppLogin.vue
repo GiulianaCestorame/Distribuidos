@@ -27,22 +27,29 @@ const handleLogin = async () => {
   }
 
   try {
-    // PROVISORIO: Simulo una llamada al Backend
-    await new Promise(resolve => setTimeout(resolve, 1000))
-    
-    // PROVISORIO: Simular que se guarda el token JWT, y que se persiste el rol del usuario en la sesión.
-    localStorage.setItem('auth_token', 'mock-jwt')
-    localStorage.setItem('user_role', rolUsuario)
-
-    // DEBUG
-    console.log('Enviando al backend: ', {
-      email: email.value, 
-      contra: password.value
+    const response = await fetch('http://localhost:8082/api/auth/login', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        username: email.value, 
+        password: password.value 
+      })
     })
 
-    console.log('Login exitoso.')
+    if (!response.ok) {
+      throw new Error('Usuario o contraseña inválidos.')
+    }
 
-    // PROVISORIO: Si el usuario tiene rol ONG, entonces lo enviamos a la view 'panel-ong'
+    const data = await response.json()
+
+    // Guardamos el token real que viene en JwtResponse y el rol calculado por el @
+    localStorage.setItem('auth_token', data.token)
+    localStorage.setItem('user_role', rolUsuario)
+
+    console.log('Login exitoso. Token recibido.')
+
     if (rolUsuario === 'REPRESENTANTE_ONG') {
       router.push({ name: 'panel-ong' })
     } else {
@@ -50,9 +57,13 @@ const handleLogin = async () => {
     }
 
   } catch (error) {
-    errorMessage.value = error.message || 'Error al iniciar sesión.'
+    if (error instanceof TypeError || error.message.includes('Failed to fetch')) {
+      errorMessage.value = 'Usuario o contraseña inválidos.'  
+    } else {
+      errorMessage.value = error.message
+    }
   } finally {
-    isLoading.value = false // Termina el proceso del Login
+    isLoading.value = false
   }
 }
 </script>
