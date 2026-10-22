@@ -54,6 +54,7 @@ public class BonitaService {
         rest.exchange(url, HttpMethod.PUT, new HttpEntity<>(body, auth), String.class);
     }
 
+
     public void completarTareaCoordinador(String caseId, String taskName) throws Exception {
         if (caseId == null || caseId.trim().isEmpty()) {
             log.warn("No se puede avanzar la tarea '{}' en Bonita porque el caseId es nulo.", taskName);
