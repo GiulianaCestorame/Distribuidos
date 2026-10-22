@@ -1,0 +1,57 @@
+package com.grupo6.trabajodssd.backend.models;
+
+import com.fasterxml.jackson.annotation.JsonBackReference;
+import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.time.LocalDateTime;
+
+@Getter
+@Setter
+@NoArgsConstructor
+@Entity
+@Table(name = "ofertas")
+public class Oferta {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "lote_id", nullable = false)
+    @JsonBackReference
+    private Lote lote;
+
+    @Column(nullable = false)
+    private String ongNombre;
+
+    @Column(nullable = false)
+    private String recursoOfrecido;
+
+    @Column(nullable = false)
+    private Integer cantidadOfrecida;
+
+    @Column(length = 1000)
+    private String observaciones;
+
+    @Column(nullable = false)
+    private LocalDateTime fechaCreacion;
+
+    @PrePersist
+    protected void onCreate() {
+        if (this.fechaCreacion == null) {
+            this.fechaCreacion = LocalDateTime.now();
+        }
+    }
+
+    public Oferta(Lote lote, String ongNombre, String recursoOfrecido, Integer cantidadOfrecida, String observaciones) {
+        this.lote = lote;
+        this.ongNombre = ongNombre;
+        this.recursoOfrecido = recursoOfrecido;
+        this.cantidadOfrecida = cantidadOfrecida;
+        this.observaciones = observaciones;
+        this.fechaCreacion = LocalDateTime.now();
+    }
+}

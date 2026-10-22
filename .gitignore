@@ -1,0 +1,19 @@
+# Archivos de Bonita
+*.bos
+
+# Dependencias de Node.js
+node_modules/
+**/node_modules/
+
+# Archivos generados por Maven
+**/target/
+
+# Archivos generados por Vite
+dist/
+**/dist/
+
+# Backup local de la base de datos
+backup_rescuesync_antes_backend.sql
+
+# Salida de compilación del IDE
+backend/bin/
