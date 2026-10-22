@@ -349,6 +349,7 @@ async function registrarOferta() {
 				method: "POST",
 				headers: {
 					"Content-Type": "application/json",
+					"Authorization": `Bearer ${localStorage.getItem('auth_token')}`,
 				},
 				body: JSON.stringify({
 					ongNombre: form.ongNombre.trim(),
