@@ -6,8 +6,10 @@ import com.grupo6.trabajodssd.api.cloud.service.RecursoService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import com.grupo6.trabajodssd.api.cloud.dto.RecursoInventarioResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import java.util.List;
 
+@SecurityRequirement(name = "bearerAuth")
 @RestController
 @RequestMapping("/api/recursos")
 public class RecursoController {
