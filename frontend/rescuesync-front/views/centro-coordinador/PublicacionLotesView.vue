@@ -494,6 +494,9 @@ async function publishCall() {
       `${apiBaseUrl}/emergencias/${selectedEmergency.value.id}/publicar-convocatoria`,
       {
         method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`,
+        },
       }
     )
 
