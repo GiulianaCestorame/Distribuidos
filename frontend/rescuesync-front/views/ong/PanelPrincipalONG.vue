@@ -1,5 +1,6 @@
 <script setup>
 import { useRouter } from 'vue-router'
+import { getConvocatorias } from '@/api/emergenciaService.js'
 
 const router = useRouter()
 
@@ -45,8 +46,6 @@ const actions = [
 	},
 ]
 
-const API_URL = 'http://localhost:8082/api'
-
 const convocatorias = ref([])
 const cargandoConvocatorias = ref(true)
 const errorConvocatorias = ref(false)
@@ -72,13 +71,7 @@ const cargarConvocatorias = async () => {
 	errorConvocatorias.value = false
 
 	try {
-		const response = await fetch(`${API_URL}/emergencias/convocatorias`)
-
-		if (!response.ok) {
-			throw new Error('No se pudieron obtener las convocatorias')
-		}
-
-		const data = await response.json()
+		const data = await getConvocatorias()
 
 		convocatorias.value = Array.isArray(data)
 			? data

@@ -146,8 +146,7 @@
 
 <script setup>
 import { onMounted, ref } from 'vue'
-
-const apiBaseUrl = 'http://localhost:8082/api'
+import { getConvocatorias } from '@/api/emergenciaService.js'
 
 const convocatorias = ref([])
 const cargando = ref(false)
@@ -158,17 +157,7 @@ async function cargarConvocatorias() {
 	error.value = ''
 
 	try {
-		const response = await fetch(
-			`${apiBaseUrl}/emergencias/convocatorias`
-		)
-
-		if (!response.ok) {
-			throw new Error(
-				`El backend respondió con el estado HTTP ${response.status}.`
-			)
-		}
-
-		const data = await response.json()
+		const data = await getConvocatorias()
 
 		if (!Array.isArray(data)) {
 			throw new Error(

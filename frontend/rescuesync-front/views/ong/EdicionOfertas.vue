@@ -1,7 +1,10 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-
-const apiBaseUrl = 'http://localhost:8082/api'
+import {
+	actualizarOferta,
+	getHistorialOferta,
+	getOfertas,
+} from '@/api/ofertaService.js'
 
 const ofertas = ref([])
 const ofertaSeleccionadaId = ref(null)
@@ -49,15 +52,7 @@ async function cargarHistorial(ofertaId) {
 	errorHistorial.value = ''
 
 	try {
-		const response = await fetch(
-			`${apiBaseUrl}/ofertas/${ofertaId}/historial`
-		)
-
-		if (!response.ok) {
-			throw new Error('No se pudo cargar el historial de la oferta.')
-		}
-
-		const datos = await response.json()
+		const datos = await getHistorialOferta(ofertaId)
 
 		// Evita mostrar el historial de otra oferta si se seleccionó
 		// una diferente mientras se esperaba la respuesta.
@@ -102,32 +97,11 @@ async function guardarCambios() {
 	errorGuardar.value = ''
 
 	try {
-		const response = await fetch(
-			`${apiBaseUrl}/ofertas/${ofertaId}`,
-			{
-				method: 'PUT',
-				headers: {
-					'Content-Type': 'application/json',
-					'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
-
-				},
-				body: JSON.stringify({
-					recursoOfrecido: recurso,
-					cantidadOfrecida: cantidad,
-					observaciones
-				})
-			}
-		)
-
-		const actualizada = await response.json().catch(() => null)
-
-		if (!response.ok) {
-			throw new Error(
-				actualizada?.message ||
-				actualizada?.error ||
-				`No se pudieron guardar los cambios (HTTP ${response.status}).`
-			)
-		}
+		const actualizada = await actualizarOferta(ofertaId, {
+			recursoOfrecido: recurso,
+			cantidadOfrecida: cantidad,
+			observaciones,
+		})
 
 		if (!actualizada || actualizada.id == null) {
 			throw new Error(
@@ -183,13 +157,7 @@ function formatearFecha(fecha) {
 
 onMounted(async () => {
 	try {
-		const response = await fetch(`${apiBaseUrl}/ofertas`)
-
-		if (!response.ok) {
-			throw new Error('Error al obtener las ofertas.')
-		}
-
-		const datos = await response.json()
+		const datos = await getOfertas()
 		ofertas.value = Array.isArray(datos) ? datos : []
 	} catch (err) {
 		console.error('Error al cargar ofertas:', err)

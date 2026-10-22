@@ -1,7 +1,6 @@
 <script setup>
 import { onMounted, ref } from 'vue'
-
-const apiBaseUrl = 'http://localhost:8082/api'
+import { getRecursos } from '@/api/inventarioService.js'
 
 const recursos = ref([])
 const cargando = ref(true)
@@ -12,15 +11,7 @@ async function cargarInventario() {
 	errorCarga.value = ''
 
 	try {
-		const response = await fetch(`${apiBaseUrl}/inventario/recursos`)
-
-		if (!response.ok) {
-			throw new Error(
-				`No se pudo consultar el inventario (HTTP ${response.status}).`
-			)
-		}
-
-		const datos = await response.json()
+		const datos = await getRecursos()
 
 		if (!Array.isArray(datos)) {
 			throw new Error('El servidor devolvió un formato de datos inesperado.')

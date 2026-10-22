@@ -206,9 +206,8 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from "vue";
-
-const apiBaseUrl =
-	import.meta.env.VITE_API_URL || "http://localhost:8082/api";
+import { getConvocatorias } from "@/api/emergenciaService.js";
+import { crearOferta } from "@/api/ofertaService.js";
 
 const emergencias = ref([]);
 const emergenciaSeleccionada = ref("");
@@ -248,17 +247,7 @@ async function cargarEmergencias() {
 	error.value = "";
 
 	try {
-		const response = await fetch(
-			`${apiBaseUrl}/emergencias/convocatorias`
-		);
-
-		if (!response.ok) {
-			throw new Error(
-				"Error al obtener las convocatorias abiertas."
-			);
-		}
-
-		emergencias.value = await response.json();
+		emergencias.value = await getConvocatorias();
 
 		if (emergencias.value.length === 0) {
 			error.value =
@@ -343,32 +332,12 @@ async function registrarOferta() {
 	cargando.value = true;
 
 	try {
-		const response = await fetch(
-			`${apiBaseUrl}/lotes/${loteActual.value.id}/ofertas`,
-			{
-				method: "POST",
-				headers: {
-					"Content-Type": "application/json",
-					"Authorization": `Bearer ${localStorage.getItem('auth_token')}`,
-				},
-				body: JSON.stringify({
-					ongNombre: form.ongNombre.trim(),
-					recursoOfrecido: form.recursoOfrecido.trim(),
-					cantidadOfrecida: form.cantidadOfrecida,
-					observaciones: form.observaciones.trim(),
-				}),
-			}
-		);
-
-		const data = await response.json().catch(() => null);
-
-		if (!response.ok) {
-			throw new Error(
-				typeof data === "string"
-					? data
-					: "No se pudo registrar la oferta."
-			);
-		}
+		await crearOferta(loteActual.value.id, {
+			ongNombre: form.ongNombre.trim(),
+			recursoOfrecido: form.recursoOfrecido.trim(),
+			cantidadOfrecida: form.cantidadOfrecida,
+			observaciones: form.observaciones.trim(),
+		});
 
 		exito.value =
 			"La oferta fue registrada correctamente.";

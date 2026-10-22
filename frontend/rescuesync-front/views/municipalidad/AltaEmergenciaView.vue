@@ -1,6 +1,7 @@
 <script setup>
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { registrarEmergencia } from '@/api/emergenciaService.js'
 
 const router = useRouter()
 
@@ -10,7 +11,6 @@ function logout() {
 	router.push("/")
 }
 
-const apiBaseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8082/api'
 const severityOptions = [
 	{ value: 'BAJA', label: 'Baja' },
 	{ value: 'MEDIA', label: 'Media' },
@@ -30,21 +30,11 @@ async function registerEmergency() {
 	feedback.value = { type: '', message: '' }
 
 	try {
-		const response = await fetch(`${apiBaseUrl}/emergencias/registrar`, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` },
-			body: JSON.stringify({
-				nivelGravedad: emergency.nivelGravedad,
-				zonaAfectada: emergency.zonaAfectada.trim(),
-				descripcion: emergency.descripcion.trim(),
-			}),
+		const confirmation = await registrarEmergencia({
+			nivelGravedad: emergency.nivelGravedad,
+			zonaAfectada: emergency.zonaAfectada.trim(),
+			descripcion: emergency.descripcion.trim(),
 		})
-
-		if (!response.ok) {
-			throw new Error('El sistema no pudo completar el registro. Revisa los datos e inténtalo de nuevo.')
-		}
-
-		const confirmation = await response.text()
 		feedback.value = {
 			type: 'success',
 			message: confirmation || 'Emergencia registrada correctamente.',
@@ -55,9 +45,7 @@ async function registerEmergency() {
 	} catch (error) {
 		feedback.value = {
 			type: 'error',
-			message: error instanceof TypeError
-				? 'No se pudo conectar con el sistema. Verifica que el servicio esté disponible e inténtalo de nuevo.'
-				: error.message,
+			message: error.message || 'El sistema no pudo completar el registro.',
 		}
 	} finally {
 		isSubmitting.value = false
