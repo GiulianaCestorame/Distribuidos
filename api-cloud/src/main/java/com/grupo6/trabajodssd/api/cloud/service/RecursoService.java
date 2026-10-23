@@ -30,7 +30,7 @@ public class RecursoService {
         recursoRepository.save(recurso);
     }
 
-    @Transactional
+	@Transactional
     public void liberarRecurso(Long recursoId, Integer cantidadALiberar, boolean esConsumible) {
         RecursoNacional recurso = recursoRepository.findByIdForUpdate(recursoId)
                 .orElseThrow(() -> new IllegalArgumentException("Recurso no encontrado ID: " + recursoId));
@@ -62,6 +62,7 @@ public class RecursoService {
 
         recursoRepository.save(recurso);
     }
+
 
     @Transactional(readOnly = true)
     public List<RecursoNacional> listarDisponibles() {
