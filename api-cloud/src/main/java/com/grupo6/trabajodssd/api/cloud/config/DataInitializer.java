@@ -32,7 +32,7 @@ public class DataInitializer {
                 System.out.println("Usuario 'admin' creado correctamente.");
             }
 
-            if (ongRepository.count() == 0) {
+
                 // 1. Guardar y capturar las instancias persistidas (con ID de BD)
                 OngNacional cruzRoja = ongRepository.save(
                         OngNacional.builder()
@@ -129,7 +129,7 @@ public class DataInitializer {
 
                 recursoRepository.saveAll(recursos);
                 System.out.println("ONGs y Recursos de prueba inicializados correctamente.");
-            }
+            
         };
     }
 }
