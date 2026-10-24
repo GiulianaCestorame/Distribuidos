@@ -8,6 +8,7 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -15,6 +16,7 @@ import java.util.List;
 public class DataInitializer {
 
     @Bean
+    @Transactional
     public CommandLineRunner initDatabase(
             UserRepository userRepository,
             OngNacionalRepository ongRepository,
@@ -31,29 +33,35 @@ public class DataInitializer {
             }
 
             if (ongRepository.count() == 0) {
-                OngNacional cruzRoja = OngNacional.builder()
-                        .cuit("30-12345678-9")
-                        .nombre("Cruz Roja Argentina")
-                        .nivelCertificacion("NACIONAL")
-                        .estado(EstadoOng.HABILITADA)
-                        .build();
+                // 1. Guardar y capturar las instancias persistidas (con ID de BD)
+                OngNacional cruzRoja = ongRepository.save(
+                        OngNacional.builder()
+                                .cuit("30-12345678-9")
+                                .nombre("Cruz Roja Argentina")
+                                .nivelCertificacion("NACIONAL")
+                                .estado(EstadoOng.HABILITADA)
+                                .build()
+                );
 
-                OngNacional cascosBlancos = OngNacional.builder()
-                        .cuit("30-22222222-2")
-                        .nombre("Cascos Blancos")
-                        .nivelCertificacion("REGIONAL")
-                        .estado(EstadoOng.HABILITADA)
-                        .build();
+                OngNacional cascosBlancos = ongRepository.save(
+                        OngNacional.builder()
+                                .cuit("30-22222222-2")
+                                .nombre("Cascos Blancos")
+                                .nivelCertificacion("REGIONAL")
+                                .estado(EstadoOng.HABILITADA)
+                                .build()
+                );
 
-                OngNacional rescateSur = OngNacional.builder()
-                        .cuit("30-33333333-3")
-                        .nombre("Fundación Rescate Sur")
-                        .nivelCertificacion("LOCAL")
-                        .estado(EstadoOng.SUSPENDIDA)
-                        .build();
+                OngNacional rescateSur = ongRepository.save(
+                        OngNacional.builder()
+                                .cuit("30-33333333-3")
+                                .nombre("Fundación Rescate Sur")
+                                .nivelCertificacion("LOCAL")
+                                .estado(EstadoOng.SUSPENDIDA)
+                                .build()
+                );
 
-                ongRepository.saveAll(List.of(cruzRoja, cascosBlancos, rescateSur));
-
+                // 2. Asociar los recursos utilizando las referencias persistidas
                 List<RecursoNacional> recursos = List.of(
                         RecursoNacional.builder()
                                 .ong(cruzRoja)
