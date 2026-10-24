@@ -281,6 +281,11 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import {
+  generarLotes as generarLotesApi,
+  getEmergencias,
+  publicarConvocatoria,
+} from '@/api/emergenciaService.js'
 
 const router = useRouter()
 
@@ -289,9 +294,6 @@ function logout() {
 	localStorage.clear()
 	router.push("/")
 }
-
-const apiBaseUrl =
-  import.meta.env.VITE_API_URL || 'http://localhost:8082/api'
 
 const emergencies = ref([])
 const selectedEmergencyId = ref('')
@@ -322,20 +324,11 @@ async function loadEmergencies() {
   }
 
   try {
-    const response = await fetch(`${apiBaseUrl}/emergencias`)
-
-    if (!response.ok) {
-      throw new Error('No se pudieron cargar las emergencias.')
-    }
-
-    emergencies.value = await response.json()
+    emergencies.value = await getEmergencias()
   } catch (error) {
     feedback.value = {
       type: 'error',
-      message:
-        error instanceof TypeError
-          ? 'No se pudo conectar con el sistema. Verificá que el backend esté funcionando.'
-          : error.message,
+      message: error.message || 'No se pudieron cargar las emergencias.',
     }
   } finally {
     isLoadingEmergencies.value = false
@@ -420,26 +413,10 @@ async function generateLots() {
       unidadMedida: lot.unidadMedida,
     }))
 
-    const response = await fetch(
-      `${apiBaseUrl}/emergencias/${selectedEmergency.value.id}/lotes`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`,
-        },
-        body: JSON.stringify(payload),
-      }
+    const createdLots = await generarLotesApi(
+      selectedEmergency.value.id,
+      payload
     )
-
-    if (!response.ok) {
-      const errorText = await response.text()
-      throw new Error(
-        errorText || 'No se pudieron generar los lotes.'
-      )
-    }
-
-    const createdLots = await response.json()
 
     lots.value = createdLots
 
@@ -468,10 +445,7 @@ async function generateLots() {
   } catch (error) {
     feedback.value = {
       type: 'error',
-      message:
-        error instanceof TypeError
-          ? 'No se pudo conectar con el sistema. Verificá que el backend esté funcionando.'
-          : error.message,
+      message: error.message || 'No se pudieron generar los lotes.',
     }
   } finally {
     isSubmitting.value = false
@@ -490,25 +464,9 @@ async function publishCall() {
   }
 
   try {
-    const response = await fetch(
-      `${apiBaseUrl}/emergencias/${selectedEmergency.value.id}/publicar-convocatoria`,
-      {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`,
-        },
-      }
+    const updatedEmergency = await publicarConvocatoria(
+      selectedEmergency.value.id
     )
-
-    if (!response.ok) {
-      const errorText = await response.text()
-
-      throw new Error(
-        errorText || 'No se pudo publicar la convocatoria.'
-      )
-    }
-
-    const updatedEmergency = await response.json()
 
     selectedEmergency.value = updatedEmergency
     lots.value = updatedEmergency.lotes || []
@@ -528,10 +486,7 @@ async function publishCall() {
   } catch (error) {
     feedback.value = {
       type: 'error',
-      message:
-        error instanceof TypeError
-          ? 'No se pudo conectar con el sistema. Verificá que el backend esté funcionando.'
-          : error.message,
+      message: error.message || 'No se pudo publicar la convocatoria.',
     }
   } finally {
     isPublishing.value = false
