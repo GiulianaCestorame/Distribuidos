@@ -26,7 +26,12 @@ public class RecursoService {
         }
         recurso.setCantidadComprometida(recurso.getCantidadComprometida() + cantidad);
         recurso.setCantidadDisponible(recurso.getCantidadDisponible() - cantidad);
-        recurso.setEstado(RecursoEstado.BLOQUEADO);
+        if (recurso.getCantidadDisponible() == 0) {
+            recurso.setEstado(RecursoEstado.BLOQUEADO);
+        } else {
+            recurso.setEstado(RecursoEstado.PARCIALMENTE_COMPROMETIDO);
+        }
+
         recursoRepository.save(recurso);
     }
 
