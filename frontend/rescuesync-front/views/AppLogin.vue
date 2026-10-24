@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { login } from '@/api/authService.js'
 
 const router = useRouter()
 
@@ -27,22 +28,14 @@ const handleLogin = async () => {
   }
 
   try {
-    // PROVISORIO: Simulo una llamada al Backend
-    await new Promise(resolve => setTimeout(resolve, 1000))
-    
-    // PROVISORIO: Simular que se guarda el token JWT, y que se persiste el rol del usuario en la sesión.
-    localStorage.setItem('auth_token', 'mock-jwt')
+    const data = await login(email.value, password.value)
+
+    // Guardamos el token real que viene en JwtResponse y el rol calculado por el @
+    localStorage.setItem('auth_token', data.token)
     localStorage.setItem('user_role', rolUsuario)
 
-    // DEBUG
-    console.log('Enviando al backend: ', {
-      email: email.value, 
-      contra: password.value
-    })
+    console.log('Login exitoso. Token recibido.')
 
-    console.log('Login exitoso.')
-
-    // PROVISORIO: Si el usuario tiene rol ONG, entonces lo enviamos a la view 'panel-ong'
     if (rolUsuario === 'REPRESENTANTE_ONG') {
       router.push({ name: 'panel-ong' })
     } else {
@@ -50,9 +43,13 @@ const handleLogin = async () => {
     }
 
   } catch (error) {
-    errorMessage.value = error.message || 'Error al iniciar sesión.'
+    if (error.response?.status === 401 || error.response?.status === 403) {
+      errorMessage.value = 'Usuario o contraseña inválidos.'
+    } else {
+      errorMessage.value = error.message
+    }
   } finally {
-    isLoading.value = false // Termina el proceso del Login
+    isLoading.value = false
   }
 }
 </script>

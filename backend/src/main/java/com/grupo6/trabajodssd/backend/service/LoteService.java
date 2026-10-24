@@ -3,6 +3,7 @@ package com.grupo6.trabajodssd.backend.service;
 import com.grupo6.trabajodssd.backend.dto.EmergenciaDetalleDto;
 import com.grupo6.trabajodssd.backend.dto.LoteRequestDto;
 import com.grupo6.trabajodssd.backend.dto.LoteResponseDto;
+import com.grupo6.trabajodssd.backend.jwt.JwtUtil;
 import com.grupo6.trabajodssd.backend.models.Emergencia;
 import com.grupo6.trabajodssd.backend.models.Lote;
 import com.grupo6.trabajodssd.backend.models.enums.EstadoEmergencia;
@@ -12,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.HttpHeaders;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -26,9 +28,10 @@ public class LoteService {
     private final LoteRepository loteRepository;
     private final BonitaService bonitaService;
     private final EmergenciaService emergenciaService;
+    private final JwtUtil jwtUtil;
 
     @Transactional
-    public List<LoteResponseDto> generarLotes(Long emergenciaId, List<LoteRequestDto> lotesDto) {
+    public List<LoteResponseDto> generarLotes(Long emergenciaId, List<LoteRequestDto> lotesDto, String authHeader) {
         Emergencia em = emergenciaRepository.findById(emergenciaId)
                 .orElseThrow(() -> new RuntimeException("Emergencia no encontrada con ID: " + emergenciaId));
 
@@ -47,7 +50,7 @@ public class LoteService {
         emergenciaRepository.save(em);
 
         try {
-            bonitaService.completarTareaCoordinador(em.getCaseId(), "2. Generar Lotes de Necesidades");
+            this.avanzarTareaBonita(em.getCaseId(), "2. Generar Lotes de Necesidades", authHeader);
         } catch (Exception e) {
             log.warn("Advertencia: No se pudo avanzar automáticamente en Bonita: {}", e.getMessage());
         }
@@ -58,7 +61,7 @@ public class LoteService {
     }
 
     @Transactional
-    public EmergenciaDetalleDto publicarConvocatoria(Long emergenciaId) {
+    public EmergenciaDetalleDto publicarConvocatoria(Long emergenciaId, String authHeader) {
         Emergencia em = emergenciaRepository.findById(emergenciaId)
                 .orElseThrow(() -> new RuntimeException("Emergencia no encontrada con ID: " + emergenciaId));
 
@@ -70,7 +73,7 @@ public class LoteService {
         Emergencia guardada = emergenciaRepository.save(em);
 
         try {
-            bonitaService.completarTareaCoordinador(em.getCaseId(), "3. Publicar Convocatoria Oficial");
+            this.avanzarTareaBonita(em.getCaseId(), "3. Publicar Convocatoria Oficial", authHeader);
         } catch (Exception e) {
             log.warn("Advertencia: No se pudo avanzar automáticamente en Bonita: {}", e.getMessage());
         }
@@ -84,4 +87,20 @@ public class LoteService {
                 .map(emergenciaService::mapearLoteADto)
                 .collect(Collectors.toList());
     }
+
+    private void avanzarTareaBonita(String caseId, String nombreTarea, String authHeader) throws Exception {
+        String token = authHeader.replace("Bearer ", "");
+        String username = jwtUtil.extractUsername(token);
+        String password = jwtUtil.extractPassword(token);
+
+        HttpHeaders auth = bonitaService.login(username, password);
+        try {
+            bonitaService.completarTarea(auth, caseId, nombreTarea, username);
+        } finally {
+            if (auth != null) {
+                bonitaService.logout(auth);
+            }
+        }
+    }
+
 }
