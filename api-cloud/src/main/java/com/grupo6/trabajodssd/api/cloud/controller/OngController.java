@@ -17,11 +17,11 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/ongs")
 @RequiredArgsConstructor
+@SecurityRequirement(name = "bearerAuth")
 public class OngController {
 
     private final OngService ongService;
     private final RecursoNacionalRepository recursoRepository;
-
 
     @PostMapping("/register")
     public ResponseEntity<OngNacional> register(@RequestBody OngRegisterRequest request) {
