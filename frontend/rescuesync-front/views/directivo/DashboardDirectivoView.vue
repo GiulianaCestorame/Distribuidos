@@ -1,14 +1,13 @@
 <script setup>
-import { onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { getBamMetrics } from '@/api/monitoringService.js'
+import { useMonitoringStore } from '@/stores/monitoringStore.js'
+import BamLiveSection from '@/components/monitoring/BamLiveSection.vue'
+import MonitoringFilterBar from '@/components/monitoring/MonitoringFilterBar.vue'
+import BiKpiSection from '@/components/monitoring/BiKpiSection.vue'
 
 const router = useRouter()
-
-const bamData = ref(null)
-const cargando = ref(true)
-const refrescando = ref(false)
-const error = ref('')
+const store = useMonitoringStore()
 let pollingTimer = null
 
 function logout() {
@@ -16,46 +15,10 @@ function logout() {
 	router.push('/')
 }
 
-async function cargarBam(forceRefresh = false) {
-	if (forceRefresh) {
-		refrescando.value = true
-	} else if (!bamData.value) {
-		cargando.value = true
-	}
-	error.value = ''
-
-	try {
-		bamData.value = await getBamMetrics(forceRefresh)
-	} catch (err) {
-		error.value = err.message || 'No se pudieron obtener las métricas BAM.'
-	} finally {
-		cargando.value = false
-		refrescando.value = false
-	}
-}
-
-function formatearMinutos(minutos) {
-	if (minutos < 60) return `${minutos} min`
-	const horas = Math.floor(minutos / 60)
-	const resto = minutos % 60
-	return `${horas}h ${resto}m`
-}
-
-function formatearEstado(estado) {
-	const map = {
-		REGISTRADA: 'Registrada',
-		CON_LOTES: 'Con lotes',
-		CONVOCATORIA_ABIERTA: 'Convocatoria abierta',
-		EVALUANDO: 'Evaluando',
-		ADJUDICADA: 'Adjudicada',
-		FINALIZADA: 'Finalizada',
-	}
-	return map[estado] || estado
-}
-
 onMounted(() => {
-	cargarBam(false)
-	pollingTimer = setInterval(() => cargarBam(false), 30000)
+	store.fetchBam(false)
+	store.fetchBi(false)
+	pollingTimer = setInterval(() => store.fetchBam(false), 30000)
 })
 
 onUnmounted(() => {
@@ -73,13 +36,22 @@ onUnmounted(() => {
 
 			<div class="topbar-right">
 				<span
-					v-if="bamData"
+					v-if="store.bamData"
 					class="engine-pill"
-					:class="bamData.bonitaConectado ? 'pill-online' : 'pill-offline'"
-					:title="bamData.mensajeEstadoBonita"
+					:class="store.bamData.bonitaConectado ? 'pill-online' : 'pill-offline'"
+					:title="store.bamData.mensajeEstadoBonita"
 				>
 					<span class="dot"></span>
-					{{ bamData.bonitaConectado ? 'Bonita BPM Conectado' : 'Bonita BPM Offline' }}
+					{{ store.bamData.bonitaConectado ? 'Bonita BPM' : 'Bonita Offline' }}
+				</span>
+
+				<span
+					v-if="store.biData"
+					class="engine-pill"
+					:class="store.biData.cloudConectado ? 'pill-online' : 'pill-offline'"
+				>
+					<span class="dot"></span>
+					{{ store.biData.cloudConectado ? 'API Nacional' : 'Cloud Offline' }}
 				</span>
 
 				<span class="role-label">Dirección y Auditoría</span>
@@ -100,160 +72,36 @@ onUnmounted(() => {
 					</p>
 				</div>
 
-				<button
-					class="refresh-button"
-					:disabled="refrescando"
-					@click="cargarBam(true)"
-				>
-					{{ refrescando ? 'Sincronizando...' : 'Actualizar en vivo' }}
-				</button>
+				<div class="view-switcher" role="tablist" aria-label="Modo de visualización">
+					<button
+						type="button"
+						:class="{ active: store.viewMode === 'ALL' }"
+						@click="store.viewMode = 'ALL'"
+					>
+						Vista Completa
+					</button>
+					<button
+						type="button"
+						:class="{ active: store.viewMode === 'BAM' }"
+						@click="store.viewMode = 'BAM'"
+					>
+						Solo BAM (En vivo)
+					</button>
+					<button
+						type="button"
+						:class="{ active: store.viewMode === 'BI' }"
+						@click="store.viewMode = 'BI'"
+					>
+						Solo BI (Histórico)
+					</button>
+				</div>
 			</header>
 
-			<div v-if="cargando" class="status-card">
-				Sincronizando instancias activas con Bonita BPM y base local...
-			</div>
+			<BamLiveSection v-if="store.viewMode === 'ALL' || store.viewMode === 'BAM'" />
 
-			<div v-else-if="error" class="status-card error-card">
-				{{ error }}
-			</div>
-
-			<template v-else-if="bamData">
-				<!-- SECCIÓN 01: BAM EN TIEMPO REAL -->
-				<section class="panel-card bam-card">
-					<div class="section-heading">
-						<div>
-							<p class="section-kicker">01 · Tiempo Real (BAM)</p>
-							<h2>Actividad Operativa en Curso</h2>
-						</div>
-						<span class="timestamp-note">
-							Actualizado: {{ new Date(bamData.timestampConsulta).toLocaleTimeString('es-AR') }}
-						</span>
-					</div>
-
-					<div class="kpi-pulse-grid">
-						<article class="pulse-item">
-							<span class="pulse-label">Emergencias activas</span>
-							<strong class="pulse-value">{{ bamData.resumen.emergenciasActivas }}</strong>
-							<small>Instancias no finalizadas</small>
-						</article>
-
-						<article class="pulse-item">
-							<span class="pulse-label">Tareas pendientes</span>
-							<strong class="pulse-value pulse-blue">{{ bamData.resumen.tareasPendientes }}</strong>
-							<small>En cola humana Bonita</small>
-						</article>
-
-						<article class="pulse-item">
-							<span class="pulse-label">Cuellos de botella</span>
-							<strong
-								class="pulse-value"
-								:class="bamData.resumen.cuellosDeBotella > 0 ? 'pulse-alert' : 'pulse-ok'"
-							>
-								{{ bamData.resumen.cuellosDeBotella }}
-							</strong>
-							<small>Superan umbral de espera</small>
-						</article>
-
-						<article class="pulse-item">
-							<span class="pulse-label">Tiempo medio actividad</span>
-							<strong class="pulse-value pulse-amber">
-								{{ bamData.resumen.tiempoMedioActividadActivaMinutos }} min
-							</strong>
-							<small>Promedio ejecución BAM</small>
-						</article>
-					</div>
-
-					<h3 class="sub-heading">Instancias Activas y Estado en Motor BPM</h3>
-
-					<div v-if="bamData.casosActivos.length === 0" class="empty-box">
-						No hay emergencias activas en curso en este momento.
-					</div>
-
-					<div v-else class="table-wrapper">
-						<table class="bam-table">
-							<thead>
-								<tr>
-									<th>Emergencia</th>
-									<th>Case ID</th>
-									<th>Gravedad</th>
-									<th>Estado Negocio</th>
-									<th>Actividad Actual (Bonita)</th>
-									<th>Responsable</th>
-									<th>Cobertura</th>
-									<th>Espera</th>
-								</tr>
-							</thead>
-							<tbody>
-								<tr
-									v-for="caso in bamData.casosActivos"
-									:key="caso.emergenciaId"
-									:class="{ 'row-bottleneck': caso.alertaCuelloBotella }"
-								>
-									<td>
-										<strong>#{{ caso.emergenciaId }}</strong> · {{ caso.zonaAfectada }}
-									</td>
-									<td><code>{{ caso.caseId || '-' }}</code></td>
-									<td>
-										<span class="badge" :class="`grav-${caso.nivelGravedad.toLowerCase()}`">
-											{{ caso.nivelGravedad }}
-										</span>
-									</td>
-									<td>{{ formatearEstado(caso.estadoNegocio) }}</td>
-									<td>{{ caso.tareaActualBonita }}</td>
-									<td>{{ caso.rolResponsable }}</td>
-									<td>
-										<div class="coverage-cell">
-											<div class="coverage-bar">
-												<div
-													class="coverage-fill"
-													:style="{ width: `${Math.min(100, caso.porcentajeCoberturaActual)}%` }"
-												></div>
-											</div>
-											<span>{{ caso.porcentajeCoberturaActual }}%</span>
-										</div>
-									</td>
-									<td>
-										<span
-											class="wait-badge"
-											:class="caso.alertaCuelloBotella ? 'wait-alert' : 'wait-ok'"
-										>
-											{{ formatearMinutos(caso.minutosEnEstadoActual) }}
-										</span>
-									</td>
-								</tr>
-							</tbody>
-						</table>
-					</div>
-
-					<div v-if="bamData.rendimientoActividadesActivas.length" class="activities-block">
-						<h3 class="sub-heading">Promedio de Ejecución por Actividad Activa (Bonita)</h3>
-						<div class="activity-bars">
-							<div
-								v-for="act in bamData.rendimientoActividadesActivas"
-								:key="act.nombreActividad"
-								class="activity-bar-row"
-							>
-								<div class="activity-bar-label">
-									<span>{{ act.nombreActividad }}</span>
-									<small>{{ act.instanciasCompletadas }} ejecuciones · {{ act.tiempoPromedioMinutos }} min</small>
-								</div>
-								<div class="activity-track">
-									<div
-										class="activity-fill"
-										:style="{ width: `${Math.min(100, act.tiempoPromedioMinutos * 4)}%` }"
-									></div>
-								</div>
-							</div>
-						</div>
-					</div>
-				</section>
-
-				<!-- PLACEHOLDER FASE 2 Y 3: SECCIÓN 02 BI -->
-				<section class="panel-card bi-placeholder">
-					<p class="section-kicker">02 · Histórico y Analítico (BI)</p>
-					<h2>Indicadores Clave de Desempeño (KPIs 1 a 6)</h2>
-					<p>Listo para conectar en la Fase 2 (cálculo histórico + API-Cloud) y Fase 3 (gráficos Chart.js y exportación CSV/JSON).</p>
-				</section>
+			<template v-if="store.viewMode === 'ALL' || store.viewMode === 'BI'">
+				<MonitoringFilterBar />
+				<BiKpiSection />
 			</template>
 		</div>
 	</main>
@@ -277,7 +125,7 @@ onUnmounted(() => {
 
 .topbar {
 	height: 68px;
-	padding: 0 max(28px, calc((100vw - 1160px) / 2));
+	padding: 0 max(28px, calc((100vw - 1180px) / 2));
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -309,13 +157,13 @@ onUnmounted(() => {
 .topbar-right {
 	display: flex;
 	align-items: center;
-	gap: 16px;
+	gap: 12px;
 }
 
 .engine-pill {
 	display: inline-flex;
 	align-items: center;
-	gap: 7px;
+	gap: 6px;
 	padding: 5px 10px;
 	border-radius: 999px;
 	font-size: 11px;
@@ -363,9 +211,9 @@ onUnmounted(() => {
 }
 
 .page-content {
-	width: min(1160px, calc(100% - 48px));
+	width: min(1180px, calc(100% - 48px));
 	margin: 0 auto;
-	padding: 38px 0 48px;
+	padding: 36px 0 56px;
 }
 
 .page-heading {
@@ -376,7 +224,7 @@ onUnmounted(() => {
 	margin-bottom: 26px;
 }
 
-.eyebrow, .section-kicker {
+.eyebrow {
 	margin: 0;
 	color: #718078;
 	font-size: 10px;
@@ -403,222 +251,39 @@ onUnmounted(() => {
 	font-size: 13px;
 }
 
-.refresh-button {
-	padding: 11px 18px;
+.view-switcher {
+	display: inline-flex;
+	padding: 4px;
+	background: #fffefa;
+	border: 1px solid #dce2dc;
+	border-radius: 4px;
+}
+
+.view-switcher button {
+	padding: 8px 13px;
 	border: 0;
 	border-radius: 3px;
-	background: var(--forest);
-	color: #fffefa;
+	background: transparent;
+	color: #5f7067;
 	font-family: inherit;
-	font-size: 12px;
+	font-size: 11px;
 	font-weight: 700;
 	cursor: pointer;
 }
 
-.refresh-button:hover:not(:disabled) {
-	background: #245343;
-}
-
-.refresh-button:disabled {
-	opacity: 0.6;
-	cursor: wait;
-}
-
-.panel-card, .status-card {
-	margin-bottom: 22px;
-	padding: 28px;
-	background: #fffefa;
-	box-shadow: 0 12px 36px #23352b12;
-}
-
-.bam-card {
-	border-left: 4px solid var(--signal);
-}
-
-.error-card {
-	color: #8b4d4d;
-	background: #f9eeee;
-}
-
-.section-heading {
-	display: flex;
-	justify-content: space-between;
-	align-items: flex-end;
-	padding-bottom: 16px;
-	border-bottom: 1px solid #e7ece7;
-}
-
-.section-heading h2, .bi-placeholder h2 {
-	margin: 6px 0 0;
-	font-family: Georgia, serif;
-	font-size: 24px;
-	font-weight: 400;
-}
-
-.timestamp-note {
-	color: #89958d;
-	font-size: 11px;
-}
-
-.kpi-pulse-grid {
-	display: grid;
-	grid-template-columns: repeat(4, 1fr);
-	gap: 14px;
-	margin: 22px 0 28px;
-}
-
-.pulse-item {
-	padding: 16px 18px;
-	border: 1px solid #e4e9e3;
-	background: #f8f9f6;
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-}
-
-.pulse-label {
-	color: #6d7b73;
-	font-size: 11px;
-	font-weight: 700;
-}
-
-.pulse-value {
-	font-family: Georgia, serif;
-	font-size: 30px;
-	font-weight: 400;
-	color: var(--forest);
-}
-
-.pulse-blue { color: #54788c; }
-.pulse-amber { color: #bb7c2f; }
-.pulse-alert { color: #aa6252; }
-.pulse-ok { color: #4b8564; }
-
-.pulse-item small {
-	color: #89958d;
-	font-size: 10px;
-}
-
-.sub-heading {
-	margin: 0 0 14px;
-	font-size: 14px;
-	font-weight: 700;
-	color: #2d4439;
-}
-
-.table-wrapper {
-	overflow-x: auto;
-	border: 1px solid #e4e9e3;
-}
-
-.bam-table {
-	width: 100%;
-	border-collapse: collapse;
-	font-size: 12px;
-}
-
-.bam-table th {
-	text-align: left;
-	padding: 11px 12px;
-	background: #f5f7f4;
-	color: #66766d;
-	font-size: 10px;
-	text-transform: uppercase;
-	letter-spacing: 0.06em;
-	border-bottom: 1px solid #e4e9e3;
-}
-
-.bam-table td {
-	padding: 12px;
-	border-bottom: 1px solid #eef1ee;
-}
-
-.row-bottleneck {
-	background: #fff9f7;
-}
-
-.badge {
-	padding: 3px 8px;
-	border-radius: 999px;
-	font-size: 10px;
-	font-weight: 700;
-}
-
-.grav-alta { background: #f8e9e7; color: #9c473b; }
-.grav-media { background: #fbf1dc; color: #8a6524; }
-.grav-baja { background: #edf4ee; color: #47755a; }
-
-.coverage-cell {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-}
-
-.coverage-bar {
-	width: 64px;
-	height: 6px;
-	background: #e4e9e3;
-	border-radius: 3px;
-	overflow: hidden;
-}
-
-.coverage-fill {
-	height: 100%;
-	background: #4b8564;
-}
-
-.wait-badge {
-	padding: 4px 8px;
-	border-radius: 3px;
-	font-size: 11px;
-	font-weight: 700;
-}
-
-.wait-ok { background: #edf4ee; color: #3d6b50; }
-.wait-alert { background: #f8e9e7; color: #9c473b; }
-
-.activities-block {
-	margin-top: 26px;
-	padding-top: 20px;
-	border-top: 1px solid #e7ece7;
-}
-
-.activity-bars {
-	display: grid;
-	gap: 12px;
-}
-
-.activity-bar-label {
-	display: flex;
-	justify-content: space-between;
-	font-size: 12px;
-	margin-bottom: 5px;
-}
-
-.activity-bar-label small {
-	color: #718078;
-}
-
-.activity-track {
-	height: 8px;
-	background: #eef1ee;
-	border-radius: 4px;
-	overflow: hidden;
-}
-
-.activity-fill {
-	height: 100%;
+.view-switcher button.active {
 	background: var(--forest);
-}
-
-.empty-box, .bi-placeholder p {
-	color: #718078;
-	font-size: 13px;
+	color: #fffefa;
 }
 
 @media (max-width: 860px) {
-	.kpi-pulse-grid {
-		grid-template-columns: repeat(2, 1fr);
+	.page-heading {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+
+	.engine-pill {
+		display: none;
 	}
 }
 </style>
