@@ -50,7 +50,7 @@ public class EmergenciaController {
 
             bonitaService.completarTarea(authHeaders, caseId, "1. Registrar Emergencia", username);
 
-            return ResponseEntity.ok("Emergencia registrada por" + username + "y derivada al Coordinador Regional.");
+            return ResponseEntity.ok("Emergencia registrada por " + username + " y derivada al Coordinador Regional.");
 
         } catch (Exception e) {
             e.printStackTrace();

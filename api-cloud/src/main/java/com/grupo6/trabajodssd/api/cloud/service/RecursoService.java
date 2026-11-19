@@ -26,11 +26,16 @@ public class RecursoService {
         }
         recurso.setCantidadComprometida(recurso.getCantidadComprometida() + cantidad);
         recurso.setCantidadDisponible(recurso.getCantidadDisponible() - cantidad);
-        recurso.setEstado(RecursoEstado.BLOQUEADO);
+        if (recurso.getCantidadDisponible() == 0) {
+            recurso.setEstado(RecursoEstado.BLOQUEADO);
+        } else {
+            recurso.setEstado(RecursoEstado.PARCIALMENTE_COMPROMETIDO);
+        }
+
         recursoRepository.save(recurso);
     }
 
-    @Transactional
+	@Transactional
     public void liberarRecurso(Long recursoId, Integer cantidadALiberar, boolean esConsumible) {
         RecursoNacional recurso = recursoRepository.findByIdForUpdate(recursoId)
                 .orElseThrow(() -> new IllegalArgumentException("Recurso no encontrado ID: " + recursoId));
@@ -62,6 +67,7 @@ public class RecursoService {
 
         recursoRepository.save(recurso);
     }
+
 
     @Transactional(readOnly = true)
     public List<RecursoNacional> listarDisponibles() {

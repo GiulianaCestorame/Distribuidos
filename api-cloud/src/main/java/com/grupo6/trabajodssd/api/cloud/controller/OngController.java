@@ -6,6 +6,7 @@ import com.grupo6.trabajodssd.api.cloud.dto.ValidarOfertaResponse;
 import com.grupo6.trabajodssd.api.cloud.model.OngNacional;
 import com.grupo6.trabajodssd.api.cloud.repository.RecursoNacionalRepository;
 import com.grupo6.trabajodssd.api.cloud.service.OngService;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -16,11 +17,11 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/ongs")
 @RequiredArgsConstructor
+@SecurityRequirement(name = "bearerAuth")
 public class OngController {
 
     private final OngService ongService;
     private final RecursoNacionalRepository recursoRepository;
-
 
     @PostMapping("/register")
     public ResponseEntity<OngNacional> register(@RequestBody OngRegisterRequest request) {
