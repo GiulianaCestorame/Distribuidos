@@ -17,3 +17,8 @@ backup_rescuesync_antes_backend.sql
 
 # Salida de compilación del IDE
 backend/bin/
+frontend/rescuesync-front/code_front_src.txt
+frontend/rescuesync-front/code_front_views.txt
+api-cloud/code_api_cloud.txt
+api-cloud/co.py
+backend/code_back.txt
