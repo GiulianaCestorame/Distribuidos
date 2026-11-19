@@ -54,6 +54,34 @@ public class BonitaMonitoringClient {
         }
     }
 
+    public record ArchivedCaseSummary(
+            String originalCaseId,
+            LocalDateTime startDate,
+            LocalDateTime endDate
+    ) {}
+
+    public record CaseProcessAnalytics(
+            String caseId,
+            LocalDateTime firstPublishDate,
+            LocalDateTime adjudicationDate,
+            int publishCount,
+            int reopeningsCount
+    ) {
+        public boolean hadReopening() {
+            return reopeningsCount > 0 || publishCount > 1;
+        }
+    }
+
+    public record BonitaHistoricalSnapshot(
+            boolean connected,
+            Map<String, ArchivedCaseSummary> archivedCasesByOriginalId,
+            Map<String, CaseProcessAnalytics> analyticsByCaseId
+    ) {
+        public static BonitaHistoricalSnapshot disconnected() {
+            return new BonitaHistoricalSnapshot(false, Map.of(), Map.of());
+        }
+    }
+
     public BonitaLiveSnapshot fetchLiveSnapshot(String authHeader) {
         HttpHeaders bonitaHeaders = null;
         try {
@@ -120,6 +148,85 @@ public class BonitaMonitoringClient {
             return Math.max(0.1, Duration.between(start, reached).toSeconds() / 60.0);
         }
         return 1.0;
+    }
+
+    public BonitaHistoricalSnapshot fetchHistoricalSnapshot(String authHeader) {
+        HttpHeaders bonitaHeaders = null;
+        try {
+            String[] creds = resolveCredentials(authHeader);
+            bonitaHeaders = bonitaService.login(creds[0], creds[1]);
+            String baseUrl = properties.getBonita().getUrl();
+
+            // 1. Casos archivados (indexados por sourceObjectId = caseId original)
+            List<JsonNode> archivedCases = getArray(bonitaHeaders, baseUrl + "/API/bpm/archivedCase?p=0&c=500");
+            Map<String, ArchivedCaseSummary> archivedMap = new HashMap<>();
+            for (JsonNode ac : archivedCases) {
+                String originalId = textOrNull(ac, "sourceObjectId");
+                if (originalId != null) {
+                    archivedMap.put(originalId, new ArchivedCaseSummary(
+                            originalId,
+                            parseBonitaDate(textOrNull(ac, "start")),
+                            parseBonitaDate(textOrNull(ac, "end_date"))
+                    ));
+                }
+            }
+
+            // 2. Nodos de flujo archivados para detectar publicación, reaperturas y adjudicación
+            List<JsonNode> completedNodes = getArray(bonitaHeaders,
+                    baseUrl + "/API/bpm/archivedFlowNode?p=0&c=1000&f=state=completed");
+
+            Map<String, List<JsonNode>> nodesByCase = new HashMap<>();
+            for (JsonNode node : completedNodes) {
+                String cId = textOrNull(node, "caseId");
+                if (cId == null) cId = textOrNull(node, "rootContainerId");
+                if (cId != null) {
+                    nodesByCase.computeIfAbsent(cId, k -> new ArrayList<>()).add(node);
+                }
+            }
+
+            String publishTaskName = properties.getBonita().getPublishTaskName().toLowerCase();
+            String adjKeyword = properties.getBonita().getAdjudicationTaskKeyword().toLowerCase();
+
+            Map<String, CaseProcessAnalytics> analyticsMap = new HashMap<>();
+            for (Map.Entry<String, List<JsonNode>> entry : nodesByCase.entrySet()) {
+                String cId = entry.getKey();
+                LocalDateTime firstPublish = null;
+                LocalDateTime adjudicationDate = null;
+                int publishCount = 0;
+
+                for (JsonNode n : entry.getValue()) {
+                    String name = n.path("name").asText("").toLowerCase();
+                    String display = n.path("displayName").asText("").toLowerCase();
+                    LocalDateTime reached = parseBonitaDate(textOrNull(n, "reached_state_date"));
+
+                    if (name.contains(publishTaskName) || display.contains(publishTaskName)) {
+                        publishCount++;
+                        if (reached != null && (firstPublish == null || reached.isBefore(firstPublish))) {
+                            firstPublish = reached;
+                        }
+                    }
+                    if (name.contains(adjKeyword) || display.contains(adjKeyword)) {
+                        if (reached != null && (adjudicationDate == null || reached.isAfter(adjudicationDate))) {
+                            adjudicationDate = reached;
+                        }
+                    }
+                }
+
+                int reopenings = Math.max(0, publishCount - 1);
+                analyticsMap.put(cId, new CaseProcessAnalytics(
+                        cId, firstPublish, adjudicationDate, publishCount, reopenings
+                ));
+            }
+
+            return new BonitaHistoricalSnapshot(true, archivedMap, analyticsMap);
+        } catch (Exception e) {
+            log.warn("No se pudo obtener histórico de Bonita para BI: {}", e.getMessage());
+            return BonitaHistoricalSnapshot.disconnected();
+        } finally {
+            if (bonitaHeaders != null) {
+                bonitaService.logout(bonitaHeaders);
+            }
+        }
     }
 
     private String resolveProcessDefinitionId(HttpHeaders headers, String baseUrl) {
