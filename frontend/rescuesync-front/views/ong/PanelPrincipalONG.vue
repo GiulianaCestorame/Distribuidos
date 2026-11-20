@@ -1,15 +1,18 @@
 <script setup>
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { getConvocatorias } from '@/api/emergenciaService.js'
+import axios from 'axios'
+import { getConvocatorias, getMiOng } from '@/api/emergenciaService.js'
+
 
 const router = useRouter()
+const nombreOng = ref('')
 
 // PROVISORIO: Esta función limpia todo dato que se tenga del usuario (auth_token, user_role)
 function logout() {
 	localStorage.clear()
-	router.push("/")
+	router.push('/')
 }
-import { computed, onMounted, ref } from 'vue'
 
 const actions = [
 	{
@@ -66,6 +69,14 @@ const cantidadRecursosRequeridos = computed(() =>
 	}, 0)
 )
 
+const cargarMiOng = async () => {
+	try {
+		nombreOng.value = await getMiOng()
+	} catch (error) {
+		console.error('Error al obtener la ONG del usuario:', error)
+	}
+}
+
 const cargarConvocatorias = async () => {
 	cargandoConvocatorias.value = true
 	errorConvocatorias.value = false
@@ -85,7 +96,10 @@ const cargarConvocatorias = async () => {
 	}
 }
 
-onMounted(cargarConvocatorias)
+onMounted(() => {
+	cargarConvocatorias()
+	cargarMiOng()
+})
 </script>
 
 <template>
@@ -104,6 +118,14 @@ onMounted(cargarConvocatorias)
 					<p class="page-intro">
 						Coordiná tus recursos y respondé a las convocatorias activas.
 					</p>
+				</div>
+
+				<div v-if="nombreOng" class="organization-status">
+					<span class="status-dot" aria-hidden="true"></span>
+					<div>
+						<strong>{{ nombreOng }}</strong>
+						<small>Representación activa</small>
+					</div>
 				</div>
 			</header>
 

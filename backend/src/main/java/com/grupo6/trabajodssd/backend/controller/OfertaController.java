@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import com.grupo6.trabajodssd.backend.dto.OfertaActualizacionRequestDto;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
@@ -19,22 +20,23 @@ public class OfertaController {
 
     private final OfertaService ofertaService;
 
-    @PostMapping("/lotes/{loteId}/ofertas")
-    public ResponseEntity<?> registrarOferta(
-            @PathVariable Long loteId,
-            @Valid @RequestBody OfertaRequestDto dto) {
-        try {
-            OfertaResponseDto registrada = ofertaService.registrarOferta(loteId, dto);
-            return ResponseEntity.status(HttpStatus.CREATED).body(registrada);
-        } catch (IllegalStateException e) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body("Error al registrar la oferta: " + e.getMessage());
-        }
-    }
+	@PostMapping("/lotes/{loteId}/ofertas")
+	public ResponseEntity<?> registrarOferta(
+			@PathVariable Long loteId,
+			@Valid @RequestBody OfertaRequestDto dto,
+			@RequestHeader("Authorization") String authHeader) {
+		try {
+			OfertaResponseDto registrada = ofertaService.registrarOferta(loteId, dto, authHeader);
+			return ResponseEntity.status(HttpStatus.CREATED).body(registrada);
+		} catch (IllegalStateException e) {
+			return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
+		} catch (RuntimeException e) {
+			return ResponseEntity.badRequest().body(e.getMessage());
+		} catch (Exception e) {
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+					.body("Error al registrar la oferta: " + e.getMessage());
+		}
+	}
 
     @GetMapping("/lotes/{loteId}/ofertas")
     public ResponseEntity<List<OfertaResponseDto>> obtenerOfertasPorLote(@PathVariable Long loteId) {

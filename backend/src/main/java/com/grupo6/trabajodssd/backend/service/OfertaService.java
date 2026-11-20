@@ -2,11 +2,12 @@ package com.grupo6.trabajodssd.backend.service;
 
 import com.grupo6.trabajodssd.backend.dto.OfertaRequestDto;
 import com.grupo6.trabajodssd.backend.dto.OfertaResponseDto;
-import com.grupo6.trabajodssd.backend.models.Lote;
-import com.grupo6.trabajodssd.backend.models.Oferta;
+import com.grupo6.trabajodssd.backend.jwt.JwtUtil;
+import com.grupo6.trabajodssd.backend.models.*;
 import com.grupo6.trabajodssd.backend.models.enums.EstadoEmergencia;
 import com.grupo6.trabajodssd.backend.repositories.LoteRepository;
 import com.grupo6.trabajodssd.backend.repositories.OfertaRepository;
+import com.grupo6.trabajodssd.backend.repositories.OngNacionalRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -17,7 +18,6 @@ import java.util.stream.Collectors;
 
 import com.grupo6.trabajodssd.backend.dto.OfertaActualizacionRequestDto;
 import com.grupo6.trabajodssd.backend.dto.OfertaVersionResponseDto;
-import com.grupo6.trabajodssd.backend.models.OfertaVersion;
 import com.grupo6.trabajodssd.backend.repositories.OfertaVersionRepository;
 import java.time.LocalDateTime;
 
@@ -30,29 +30,50 @@ public class OfertaService {
     private final OfertaRepository ofertaRepository;
     private final EmergenciaService emergenciaService;
 	private final OfertaVersionRepository ofertaVersionRepository;
+	private final OngNacionalRepository ongNacionalRepository;
+	private final JwtUtil jwtUtil;
 
-    @Transactional
-    public OfertaResponseDto registrarOferta(Long loteId, OfertaRequestDto dto) {
-        Lote lote = loteRepository.findById(loteId)
-                .orElseThrow(() -> new RuntimeException("Lote no encontrado con ID: " + loteId));
+	@Transactional
+	public OfertaResponseDto registrarOferta(Long loteId, OfertaRequestDto dto, String authHeader) {
+		// 1. Identificar al usuario desde el JWT y buscar su ONG asociada
+		String token = authHeader.replace("Bearer ", "");
+		String username = jwtUtil.extractUsername(token);
 
-        if (lote.getEmergencia().getEstado() != EstadoEmergencia.CONVOCATORIA_ABIERTA) {
-            throw new IllegalStateException("No se pueden registrar ofertas porque la convocatoria no se encuentra abierta. Estado actual: "
-                    + lote.getEmergencia().getEstado());
-        }
+		OngNacional ong = ongNacionalRepository.findByUsernameResponsable(username)
+				.orElseThrow(() -> new IllegalStateException("El usuario '" + username + "' no tiene una ONG vinculada."));
 
-        Oferta oferta = new Oferta(lote, dto.getOngNombre(), dto.getRecursoOfrecido(), dto.getCantidadOfrecida(), dto.getObservaciones());
-        Oferta guardada = ofertaRepository.save(oferta);
+		if (ong.getEstado() != EstadoOng.HABILITADA) {
+			throw new IllegalStateException("La ONG '" + ong.getNombre() + "' se encuentra SUSPENDIDA y no puede realizar ofertas.");
+		}
 
-        int actualCubierto = lote.getCantidadCubierta() != null ? lote.getCantidadCubierta() : 0;
-        lote.setCantidadCubierta(actualCubierto + dto.getCantidadOfrecida());
-        loteRepository.save(lote);
+		// 2. Validar el lote y estado de la emergencia
+		Lote lote = loteRepository.findById(loteId)
+				.orElseThrow(() -> new RuntimeException("Lote no encontrado con ID: " + loteId));
 
-        log.info("Oferta registrada exitosamente para el Lote ID {}. ONG: {}, Recurso: {}, Cantidad: {}",
-                loteId, dto.getOngNombre(), dto.getRecursoOfrecido(), dto.getCantidadOfrecida());
+		if (lote.getEmergencia().getEstado() != EstadoEmergencia.CONVOCATORIA_ABIERTA) {
+			throw new IllegalStateException("No se pueden registrar ofertas porque la convocatoria no se encuentra abierta. Estado actual: "
+					+ lote.getEmergencia().getEstado());
+		}
 
-        return emergenciaService.mapearOfertaADto(guardada);
-    }
+		// 3. Guardar la oferta usando el nombre real de la ONG del usuario logueado
+		Oferta oferta = new Oferta(
+				lote,
+				ong.getNombre(),
+				dto.getRecursoOfrecido(),
+				dto.getCantidadOfrecida(),
+				dto.getObservaciones()
+		);
+		Oferta guardada = ofertaRepository.save(oferta);
+
+		int actualCubierto = lote.getCantidadCubierta() != null ? lote.getCantidadCubierta() : 0;
+		lote.setCantidadCubierta(actualCubierto + dto.getCantidadOfrecida());
+		loteRepository.save(lote);
+
+		log.info("Oferta registrada exitosamente para el Lote ID {}. Usuario: {}, ONG: {}, Recurso: {}, Cantidad: {}",
+				loteId, username, ong.getNombre(), dto.getRecursoOfrecido(), dto.getCantidadOfrecida());
+
+		return emergenciaService.mapearOfertaADto(guardada);
+	}
 
     @Transactional(readOnly = true)
     public List<OfertaResponseDto> obtenerOfertasPorLote(Long loteId) {

@@ -24,10 +24,17 @@ export async function generarLotes(emergenciaId, lotes) {
 	return response.data
 }
 
+export async function getMiOng() {
+	const response = await api.get('/ongs/mi-ong')
+	return response.data
+}
+
 export async function publicarConvocatoria(emergenciaId) {
 	const response = await api.post(
 		`/emergencias/${emergenciaId}/publicar-convocatoria`
 	)
+
+
 
 	return response.data
 }

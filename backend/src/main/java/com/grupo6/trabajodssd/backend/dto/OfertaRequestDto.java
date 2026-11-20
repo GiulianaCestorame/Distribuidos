@@ -14,7 +14,7 @@ import lombok.Setter;
 @AllArgsConstructor
 public class OfertaRequestDto {
 
-    @NotBlank(message = "El nombre de la ONG es obligatorio")
+    //@NotBlank(message = "El nombre de la ONG es obligatorio")
     private String ongNombre;
 
     @NotBlank(message = "El detalle del recurso o personal ofrecido es obligatorio")
