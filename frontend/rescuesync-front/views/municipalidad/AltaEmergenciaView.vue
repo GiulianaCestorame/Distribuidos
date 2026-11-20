@@ -167,8 +167,8 @@ async function registerEmergency() {
 					</div>
 				</aside>
 			</div>
-
 			<footer class="page-footer">
+				<RouterLink class="back-link" to="/municipalidad">← Panel principal</RouterLink>
 				<button class="logout-button" @click="logout" aria-label="Cerrar sesión">
 					Cerrar sesión
 				</button>
