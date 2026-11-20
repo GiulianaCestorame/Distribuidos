@@ -12,5 +12,9 @@ public record OfertaActualizacionRequestDto(
         @Min(value = 1, message = "La cantidad ofrecida debe ser al menos 1")
         Integer cantidadOfrecida,
 
-        String observaciones
+        String observaciones,
+
+        Long recursoNacionalId,
+
+        Boolean esConsumible
 ) {}
