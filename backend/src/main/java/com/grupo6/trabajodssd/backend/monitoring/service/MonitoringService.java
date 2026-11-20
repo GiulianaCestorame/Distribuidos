@@ -3,34 +3,34 @@ package com.grupo6.trabajodssd.backend.monitoring.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.grupo6.trabajodssd.backend.models.Emergencia;
 import com.grupo6.trabajodssd.backend.models.Lote;
+import com.grupo6.trabajodssd.backend.models.Oferta;
 import com.grupo6.trabajodssd.backend.models.enums.EstadoEmergencia;
 import com.grupo6.trabajodssd.backend.monitoring.client.BonitaMonitoringClient;
-import com.grupo6.trabajodssd.backend.monitoring.client.BonitaMonitoringClient.BonitaLiveSnapshot;
-import com.grupo6.trabajodssd.backend.monitoring.config.MonitoringProperties;
-import com.grupo6.trabajodssd.backend.repositories.EmergenciaRepository;
-import com.grupo6.trabajodssd.backend.models.Oferta;
 import com.grupo6.trabajodssd.backend.monitoring.client.BonitaMonitoringClient.ArchivedCaseSummary;
 import com.grupo6.trabajodssd.backend.monitoring.client.BonitaMonitoringClient.BonitaHistoricalSnapshot;
+import com.grupo6.trabajodssd.backend.monitoring.client.BonitaMonitoringClient.BonitaLiveSnapshot;
 import com.grupo6.trabajodssd.backend.monitoring.client.BonitaMonitoringClient.CaseProcessAnalytics;
 import com.grupo6.trabajodssd.backend.monitoring.client.CloudMonitoringClient;
-import com.grupo6.trabajodssd.backend.monitoring.client.CloudMonitoringClient.CloudRecurso;
 import com.grupo6.trabajodssd.backend.monitoring.client.CloudMonitoringClient.CloudSnapshot;
 import com.grupo6.trabajodssd.backend.monitoring.client.CloudMonitoringClient.CloudValidacion;
+import com.grupo6.trabajodssd.backend.monitoring.config.MonitoringProperties;
 import com.grupo6.trabajodssd.backend.monitoring.dto.*;
 import com.grupo6.trabajodssd.backend.monitoring.service.MonitoringMockFallbackProvider.EmergenciaAnalitica;
 import com.grupo6.trabajodssd.backend.monitoring.service.MonitoringMockFallbackProvider.LoteAnalitico;
 import com.grupo6.trabajodssd.backend.monitoring.service.MonitoringMockFallbackProvider.OfertaAnalitica;
+import com.grupo6.trabajodssd.backend.repositories.EmergenciaRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.text.Normalizer;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
-import java.time.format.DateTimeFormatter;
 
 @Service
 @RequiredArgsConstructor
@@ -133,7 +133,7 @@ public class MonitoringService {
                                 minResp = Math.max(1.0, Duration.between(fechaPub, of.getFechaCreacion()).toMinutes());
                             }
                             ofertasAn.add(new OfertaAnalitica(
-                                    of.getOngNombre(),
+                                    normalizarNombreOng(of.getOngNombre(), null),
                                     of.getCantidadOfrecida() != null ? of.getCantidadOfrecida().longValue() : 0L,
                                     minResp
                             ));
@@ -253,16 +253,17 @@ public class MonitoringService {
     }
 
     // KPI 3: Ranking de ONGs con mayor volumen de recursos asignados y cumplimiento de tiempos
-    private List<Kpi3OngRankingDto> calcularKpi3RankingOngs(List<EmergenciaAnalitica> dataset, CloudSnapshot cloud) {
-        Map<String, Long> volumenPorOng = new HashMap<>();
-        Map<String, Integer> ofertasCount = new HashMap<>();
-        Map<String, List<Double>> tiemposResp = new HashMap<>();
+    private List< Kpi3OngRankingDto > calcularKpi3RankingOngs(List< EmergenciaAnalitica > dataset, CloudSnapshot cloud) {
+        var volumenPorOng = new HashMap< String, Long >();
+        var ofertasCount = new HashMap< String, Integer >();
+        var tiemposResp = new HashMap< String, List< Double > >();
 
         for (EmergenciaAnalitica em : dataset) {
             for (OfertaAnalitica of : em.ofertas()) {
-                volumenPorOng.merge(of.ongNombre(), of.cantidadAsignada(), Long::sum);
-                ofertasCount.merge(of.ongNombre(), 1, Integer::sum);
-                tiemposResp.computeIfAbsent(of.ongNombre(), k -> new ArrayList<>())
+                String ongNormalizada = normalizarNombreOng(of.ongNombre(), cloud);
+                volumenPorOng.merge(ongNormalizada, of.cantidadAsignada(), Long::sum);
+                ofertasCount.merge(ongNormalizada, 1, Integer::sum);
+                tiemposResp.computeIfAbsent(ongNormalizada, k -> new ArrayList<>())
                         .add(of.minutosRespuestaConvocatoria());
             }
         }
@@ -271,9 +272,10 @@ public class MonitoringService {
         if (cloud.connected()) {
             cloud.comprometidoPorOngNombre().forEach((ong, compCloud) -> {
                 if (compCloud > 0) {
-                    volumenPorOng.merge(ong, compCloud, Math::max);
-                    ofertasCount.putIfAbsent(ong, 1);
-                    tiemposResp.putIfAbsent(ong, List.of(25.0));
+                    String ongNormalizada = normalizarNombreOng(ong, cloud);
+                    volumenPorOng.merge(ongNormalizada, compCloud, Math::max);
+                    ofertasCount.putIfAbsent(ongNormalizada, 1);
+                    tiemposResp.putIfAbsent(ongNormalizada, List.of(25.0));
                 }
             });
         }
@@ -282,11 +284,11 @@ public class MonitoringService {
                 .sorted((a, b) -> Long.compare(b.getValue(), a.getValue()))
                 .toList();
 
-        List<Kpi3OngRankingDto> ranking = new ArrayList<>();
+        var ranking = new ArrayList< Kpi3OngRankingDto >();
         int pos = 1;
         for (var entry : ordenadas) {
             String ong = entry.getKey();
-            List<Double> tiempos = tiemposResp.getOrDefault(ong, List.of(30.0));
+            var tiempos = tiemposResp.getOrDefault(ong, List.of(30.0));
             double promMin = tiempos.stream().mapToDouble(Double::doubleValue).average().orElse(30.0);
             long enTiempo = tiempos.stream().filter(m -> m <= 45.0).count();
             double cumplimiento = tiempos.isEmpty() ? 100.0 : (enTiempo * 100.0) / tiempos.size();
@@ -301,6 +303,48 @@ public class MonitoringService {
             ));
         }
         return ranking;
+    }
+
+    private String normalizarNombreOng(String nombreRaw, CloudSnapshot cloud) {
+        if (nombreRaw == null || nombreRaw.isBlank()) {
+            return "Sin especificar";
+        }
+
+        String limpio = nombreRaw.trim();
+        String sinAcentos = Normalizer.normalize(limpio, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .toLowerCase();
+        String compacto = sinAcentos.replaceAll("[^a-z0-9]", "");
+
+        if (compacto.equals("carlosong")
+                || compacto.equals("cruzroja")
+                || compacto.equals("cruzrojaargentina")) {
+            return "Cruz Roja Argentina";
+        }
+        if (compacto.equals("mariaong")
+                || compacto.equals("cascosblancos")) {
+            return "Cascos Blancos";
+        }
+        if (compacto.equals("rescatesur")
+                || compacto.equals("fundacionrescatesur")) {
+            return "Fundación Rescate Sur";
+        }
+
+        if (cloud != null && cloud.connected() && cloud.comprometidoPorOngNombre() != null && compacto.length() >= 5) {
+            for (String nombreOficial : cloud.comprometidoPorOngNombre().keySet()) {
+                String oficialCompacto = Normalizer.normalize(nombreOficial, Normalizer.Form.NFD)
+                        .replaceAll("\\p{M}", "")
+                        .toLowerCase()
+                        .replaceAll("[^a-z0-9]", "");
+                if (oficialCompacto.equals(compacto)
+                        || oficialCompacto.contains(compacto)
+                        || compacto.contains(oficialCompacto)) {
+                    return nombreOficial;
+                }
+            }
+        }
+
+        return limpio;
     }
 
     // KPI 4: Proporción de emergencias cerradas con cobertura total vs. cobertura parcial

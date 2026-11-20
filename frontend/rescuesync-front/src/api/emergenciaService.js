@@ -43,3 +43,8 @@ export async function enviarDecisionCoordinador(emergenciaId, decision) {
 	})
 	return response.data
 }
+
+export async function finalizarEmergencia(emergenciaId) {
+	const response = await api.patch(`/emergencias/${emergenciaId}/finalizar`)
+	return response.data
+}

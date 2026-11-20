@@ -52,6 +52,15 @@ public class DataInitializer {
                                 .build()
                 );
 
+                OngNacional carlosONG = ongRepository.save(
+                        OngNacional.builder()
+                                .cuit("30-22222222-2")
+                                .nombre("Carlos ONG")
+                                .nivelCertificacion("REGIONAL")
+                                .estado(EstadoOng.HABILITADA)
+                                .build()
+                );
+
                 OngNacional rescateSur = ongRepository.save(
                         OngNacional.builder()
                                 .cuit("30-33333333-3")

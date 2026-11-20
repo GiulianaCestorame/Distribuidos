@@ -14,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequiredArgsConstructor
@@ -91,7 +92,7 @@ public class EmergenciaController {
     }
 
     @GetMapping("/{id}/estado-camino-alternativo")
-    public ResponseEntity<java.util.Map<String, Object>> consultarCaminoAlternativo(
+    public ResponseEntity<?> consultarCaminoAlternativo(
             @PathVariable Long id,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         return ResponseEntity.ok(emergenciaService.verificarEstadoCaminoAlternativo(id, authHeader));
@@ -112,6 +113,23 @@ public class EmergenciaController {
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body("Error al procesar la decisión del coordinador en Bonita BPM: " + e.getMessage());
+        }
+    }
+
+    @PatchMapping("/{id}/finalizar")
+    public ResponseEntity<?> finalizarEmergencia(@PathVariable Long id) {
+        try {
+            Emergencia cerrada = emergenciaService.finalizarEmergencia(id);
+            return ResponseEntity.ok(Map.of(
+                    "id", cerrada.getId(),
+                    "estado", cerrada.getEstado(),
+                    "fechaCierre", cerrada.getFechaCierre(),
+                    "mensaje", "Emergencia marcada como FINALIZADA correctamente."
+            ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
         }
     }
 }

@@ -1,6 +1,9 @@
 <script setup>
 import { useRouter } from 'vue-router'
 import { getConvocatorias } from '@/api/emergenciaService.js'
+import { getMisInvitaciones } from '@/api/ofertaService.js'
+
+const cantidadInvitaciones = ref(0)
 
 const router = useRouter()
 
@@ -49,9 +52,11 @@ const actions = [
 	},
 	{
 		to: '/ong/notificaciones',
-		eyebrow: 'Novedades',
+		eyebrow: cantidadInvitaciones.value > 0
+			? `Novedades · ${cantidadInvitaciones.value} invitación pendiente`
+			: 'Novedades',
 		title: 'Notificaciones',
-		description: 'Enterate de nuevas solicitudes y cambios en la coordinación de ayuda.',
+		description: 'Enterate de nuevas solicitudes e invitaciones a consorcios.',
 		icon: '!',
 		tone: 'coral',
 	},
@@ -96,7 +101,15 @@ const cargarConvocatorias = async () => {
 	}
 }
 
-onMounted(cargarConvocatorias)
+onMounted(async () => {
+	await cargarConvocatorias()
+	try {
+		const inv = await getMisInvitaciones()
+		cantidadInvitaciones.value = Array.isArray(inv) ? inv.length : 0
+	} catch {
+		cantidadInvitaciones.value = 0
+	}
+})
 </script>
 
 <template>

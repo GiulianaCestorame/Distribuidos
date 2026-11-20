@@ -104,6 +104,32 @@ public class BonitaService {
         }
     }
 
+    public void finalizarActividadOferta(String caseId, String recursosJson) throws Exception {
+        HttpHeaders authHeaders = null;
+        try {
+            authHeaders = login("carlos.ong", "1234");
+
+            actualizarVariableProceso(
+                    authHeaders,
+                    caseId,
+                    "recursosALiberarJson",
+                    recursosJson,
+                    "java.lang.String"
+            );
+
+            completarTarea(
+                    authHeaders,
+                    caseId,
+                    "Marcar Actividades como Finalizadas",
+                    "carlos.ong"
+            );
+        } finally {
+            if (authHeaders != null) {
+                logout(authHeaders);
+            }
+        }
+    }
+
     // =========================================================
     // MÉTODOS PRIVADOS
     // =========================================================

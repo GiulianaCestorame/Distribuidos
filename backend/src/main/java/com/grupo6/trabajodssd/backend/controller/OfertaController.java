@@ -96,28 +96,21 @@ public class OfertaController {
 	}
 
 	@PatchMapping("/ofertas/{ofertaId}/finalizar")
-	public ResponseEntity<?> finalizarActividad(
-			@PathVariable Long ofertaId,
-			@RequestHeader(value = "Authorization", required = false) String authHeader
-	) {
-		try {
-			return ResponseEntity.ok(
-					ofertaService.finalizarOferta(
-							ofertaId,
-							authHeader
-					)
-			);
-		} catch (IllegalStateException e) {
-			return ResponseEntity.status(HttpStatus.CONFLICT)
-					.body(e.getMessage());
-		} catch (IllegalArgumentException e) {
-			return ResponseEntity.status(HttpStatus.NOT_FOUND)
-					.body(e.getMessage());
-		} catch (Exception e) {
-			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-					.body("Error al finalizar la actividad: " + e.getMessage());
-		}
-	}
+    public ResponseEntity<?> finalizarOferta(
+            @PathVariable Long ofertaId,
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        try {
+            return ResponseEntity.ok(ofertaService.finalizarOferta(ofertaId, authHeader));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Error al finalizar la oferta: " + e.getMessage());
+        }
+    }
 
 	@GetMapping("/ofertas/{ofertaId}/historial")
 	public ResponseEntity<?> obtenerHistorial(
@@ -134,56 +127,55 @@ public class OfertaController {
 	}
 
 	@PostMapping("/ofertas/{ofertaId}/invitar")
-	public ResponseEntity<?> invitarOferta(
-			@PathVariable Long ofertaId,
-			@Valid @RequestBody OfertaInvitacionRequestDto dto,
-			@RequestHeader(value = "Authorization", required = false) String authHeader
-	) {
-		try {
-			OfertaParticipante invitacion = ofertaService.invitarOferta(ofertaId, authHeader, dto);
-			return ResponseEntity.status(HttpStatus.CREATED).body(invitacion);
-		} catch (IllegalStateException e) {
-			return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
-		} catch (IllegalArgumentException e) {
-			return ResponseEntity.status(HttpStatus.NOT_FOUND).body(e.getMessage());
-		} catch (Exception e) {
-			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-					.body("Error al invitar participante: " + e.getMessage());
-		}
-	}
+    public ResponseEntity<?> invitarOferta(
+            @PathVariable Long ofertaId,
+            @Valid @RequestBody OfertaInvitacionRequestDto dto,
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        try {
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(ofertaService.invitarOferta(ofertaId, authHeader, dto));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Error al invitar participante: " + e.getMessage());
+        }
+    }
 
-	@GetMapping("/ofertas/invitaciones/mias")
-	public ResponseEntity<?> obtenerMisInvitaciones(
-			@RequestHeader(value = "Authorization", required = false) String authHeader
-	) {
-		String ongUsuario = obtenerUsuario(authHeader);
+    @GetMapping("/ofertas/invitaciones/mias")
+    public ResponseEntity<?> obtenerMisInvitaciones(
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        String ongUsuario = obtenerUsuario(authHeader);
 
-		if (ongUsuario == null) {
-			return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-					.body("Se requiere autenticación para consultar las invitaciones.");
-		}
+        if (ongUsuario == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body("Se requiere autenticación para consultar las invitaciones.");
+        }
 
-		return ResponseEntity.ok(ofertaService.misInvitacionesPendientes(ongUsuario));
-	}
+        return ResponseEntity.ok(ofertaService.misInvitacionesPendientes(ongUsuario));
+    }
 
-	@PostMapping("/ofertas/invitaciones/{participanteId}/responder")
-	public ResponseEntity<?> responderInvitacion(
-			@PathVariable Long participanteId,
-			@Valid @RequestBody OfertaRespuestaInvitacionDto dto,
-			@RequestHeader(value = "Authorization", required = false) String authHeader
-	) {
-		try {
-			OfertaParticipante respondida = ofertaService.responderInvitacion(participanteId, authHeader, dto);
-			return ResponseEntity.ok(respondida);
-		} catch (IllegalStateException e) {
-			return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
-		} catch (IllegalArgumentException e) {
-			return ResponseEntity.status(HttpStatus.NOT_FOUND).body(e.getMessage());
-		} catch (Exception e) {
-			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-					.body("Error al responder la invitación: " + e.getMessage());
-		}
-	}
+    @PostMapping("/ofertas/invitaciones/{participanteId}/responder")
+    public ResponseEntity<?> responderInvitacion(
+            @PathVariable Long participanteId,
+            @Valid @RequestBody OfertaRespuestaInvitacionDto dto,
+            @RequestHeader(value = "Authorization", required = false) String authHeader
+    ) {
+        try {
+            return ResponseEntity.ok(ofertaService.responderInvitacion(participanteId, authHeader, dto));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Error al responder la invitación: " + e.getMessage());
+        }
+    }
 
 	private String obtenerUsuario(String authHeader) {
 		if (authHeader == null || !authHeader.startsWith("Bearer ")) {
