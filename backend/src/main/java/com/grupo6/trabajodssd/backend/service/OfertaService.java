@@ -201,11 +201,6 @@ public class OfertaService {
 
             participante.setRecursoOfrecido(dto.recursoOfrecido().trim());
             participante.setCantidadOfrecida(cantidadNueva);
-            participante.setObservaciones(
-                    dto.observaciones() != null
-                            ? dto.observaciones().trim()
-                            : ""
-            );
             if (dto.recursoNacionalId() != null) {
                 participante.setRecursoNacionalId(dto.recursoNacionalId());
             }

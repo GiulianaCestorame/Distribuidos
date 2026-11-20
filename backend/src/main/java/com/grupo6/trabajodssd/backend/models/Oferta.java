@@ -3,6 +3,7 @@ package com.grupo6.trabajodssd.backend.models;
 import com.fasterxml.jackson.annotation.JsonBackReference;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import com.grupo6.trabajodssd.backend.models.enums.OfertaEstado;
+import com.grupo6.trabajodssd.backend.models.enums.EstadoParticipacion;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -90,6 +91,6 @@ public class Oferta {
 
     public boolean esConsorcio() {
         return participantes != null && participantes.stream()
-                .anyMatch(p -> p.getEstado() == com.grupo6.trabajodssd.backend.models.enums.EstadoParticipacion.ACEPTADA);
+                .anyMatch(p -> p.getEstado() == EstadoParticipacion.ACEPTADA);
     }
 }

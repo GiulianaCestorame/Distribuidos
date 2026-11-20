@@ -55,7 +55,6 @@ public class OfertaParticipante {
         this.ongUsuario = ongUsuario;
         this.ongNombre = ongNombre;
         this.estado = EstadoParticipacion.PENDIENTE;
-        this.actividadFinalizada = false;
         this.fechaInvitacion = LocalDateTime.now();
     }
 }
