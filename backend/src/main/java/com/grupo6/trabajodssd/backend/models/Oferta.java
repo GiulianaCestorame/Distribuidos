@@ -1,6 +1,7 @@
 package com.grupo6.trabajodssd.backend.models;
 
 import com.fasterxml.jackson.annotation.JsonBackReference;
+import com.grupo6.trabajodssd.backend.models.enums.OfertaEstado;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -36,6 +37,22 @@ public class Oferta {
     @Column(length = 1000)
     private String observaciones;
 
+    @Column(name = "ong_usuario")
+    private String ongUsuario;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private OfertaEstado estado = OfertaEstado.REGISTRADA;
+
+    @Column(name = "recurso_nacional_id")
+    private Long recursoNacionalId;
+
+    @Column(name = "es_consumible")
+    private Boolean esConsumible = false;
+
+    @Column(name = "fecha_finalizacion")
+    private LocalDateTime fechaFinalizacion;
+
     @Column(nullable = false)
     private LocalDateTime fechaCreacion;
 
@@ -43,6 +60,9 @@ public class Oferta {
     protected void onCreate() {
         if (this.fechaCreacion == null) {
             this.fechaCreacion = LocalDateTime.now();
+        }
+        if (this.estado == null) {
+            this.estado = OfertaEstado.REGISTRADA;
         }
     }
 

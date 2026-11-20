@@ -8,4 +8,5 @@ import java.util.List;
 public interface OfertaRepository extends JpaRepository<Oferta, Long> {
     List<Oferta> findByLoteId(Long loteId);
     List<Oferta> findByOngNombre(String ongNombre);
+    List<Oferta> findByOngUsuarioOrderByFechaCreacionDesc(String ongUsuario);
 }

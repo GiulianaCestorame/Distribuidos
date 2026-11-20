@@ -98,6 +98,9 @@ public class EmergenciaService {
                 .cantidadOfrecida(oferta.getCantidadOfrecida())
                 .observaciones(oferta.getObservaciones())
                 .fechaCreacion(oferta.getFechaCreacion())
+                .estado(oferta.getEstado())
+                .recursoNacionalId(oferta.getRecursoNacionalId())
+                .fechaFinalizacion(oferta.getFechaFinalizacion())
                 .build();
     }
 }

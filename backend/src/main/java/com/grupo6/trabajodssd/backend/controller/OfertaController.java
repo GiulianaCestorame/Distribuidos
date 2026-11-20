@@ -2,6 +2,7 @@ package com.grupo6.trabajodssd.backend.controller;
 
 import com.grupo6.trabajodssd.backend.dto.OfertaRequestDto;
 import com.grupo6.trabajodssd.backend.dto.OfertaResponseDto;
+import com.grupo6.trabajodssd.backend.jwt.JwtUtil;
 import com.grupo6.trabajodssd.backend.service.OfertaService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -18,13 +19,19 @@ import java.util.List;
 public class OfertaController {
 
     private final OfertaService ofertaService;
+    private final JwtUtil jwtUtil;
 
     @PostMapping("/lotes/{loteId}/ofertas")
     public ResponseEntity<?> registrarOferta(
             @PathVariable Long loteId,
-            @Valid @RequestBody OfertaRequestDto dto) {
+            @Valid @RequestBody OfertaRequestDto dto,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
         try {
-            OfertaResponseDto registrada = ofertaService.registrarOferta(loteId, dto);
+            OfertaResponseDto registrada = ofertaService.registrarOferta(
+                    loteId,
+                    dto,
+                    obtenerUsuario(authHeader)
+            );
             return ResponseEntity.status(HttpStatus.CREATED).body(registrada);
         } catch (IllegalStateException e) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
@@ -45,15 +52,33 @@ public class OfertaController {
     public ResponseEntity<List<OfertaResponseDto>> obtenerTodasLasOfertas() {
         return ResponseEntity.ok(ofertaService.obtenerTodas());
     }
-	
+
+    @GetMapping("/ofertas/mias")
+    public ResponseEntity<?> obtenerMisOfertas(
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        String ongUsuario = obtenerUsuario(authHeader);
+
+        if (ongUsuario == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body("Se requiere autenticación para consultar las ofertas de la ONG.");
+        }
+
+        return ResponseEntity.ok(ofertaService.obtenerOfertasPorUsuario(ongUsuario));
+    }
+
 	@PutMapping("/ofertas/{ofertaId}")
 	public ResponseEntity<?> actualizarOferta(
 			@PathVariable Long ofertaId,
-			@Valid @RequestBody OfertaActualizacionRequestDto dto
+			@Valid @RequestBody OfertaActualizacionRequestDto dto,
+			@RequestHeader(value = "Authorization", required = false) String authHeader
 	) {
 		try {
 			return ResponseEntity.ok(
-					ofertaService.actualizarOferta(ofertaId, dto)
+					ofertaService.actualizarOferta(
+							ofertaId,
+							dto,
+							obtenerUsuario(authHeader)
+					)
 			);
 		} catch (IllegalStateException e) {
 			return ResponseEntity.status(HttpStatus.CONFLICT)
@@ -64,6 +89,30 @@ public class OfertaController {
 		} catch (Exception e) {
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
 					.body("Error al actualizar la oferta.");
+		}
+	}
+
+	@PatchMapping("/ofertas/{ofertaId}/finalizar")
+	public ResponseEntity<?> finalizarActividad(
+			@PathVariable Long ofertaId,
+			@RequestHeader(value = "Authorization", required = false) String authHeader
+	) {
+		try {
+			return ResponseEntity.ok(
+					ofertaService.finalizarOferta(
+							ofertaId,
+							authHeader
+					)
+			);
+		} catch (IllegalStateException e) {
+			return ResponseEntity.status(HttpStatus.CONFLICT)
+					.body(e.getMessage());
+		} catch (IllegalArgumentException e) {
+			return ResponseEntity.status(HttpStatus.NOT_FOUND)
+					.body(e.getMessage());
+		} catch (Exception e) {
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+					.body("Error al finalizar la actividad: " + e.getMessage());
 		}
 	}
 
@@ -78,6 +127,18 @@ public class OfertaController {
 		} catch (IllegalArgumentException e) {
 			return ResponseEntity.status(HttpStatus.NOT_FOUND)
 					.body(e.getMessage());
+		}
+	}
+
+	private String obtenerUsuario(String authHeader) {
+		if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+			return null;
+		}
+
+		try {
+			return jwtUtil.extractUsername(authHeader.replace("Bearer ", ""));
+		} catch (Exception e) {
+			return null;
 		}
 	}
 }
