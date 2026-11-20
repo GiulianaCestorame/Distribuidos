@@ -9,6 +9,7 @@ import com.grupo6.trabajodssd.backend.jwt.JwtUtil;
 import com.grupo6.trabajodssd.backend.models.Emergencia;
 import com.grupo6.trabajodssd.backend.models.Lote;
 import com.grupo6.trabajodssd.backend.models.Oferta;
+import com.grupo6.trabajodssd.backend.models.OfertaParticipante;
 import com.grupo6.trabajodssd.backend.models.enums.EstadoEmergencia;
 import com.grupo6.trabajodssd.backend.repositories.EmergenciaRepository;
 import lombok.RequiredArgsConstructor;
@@ -240,14 +241,29 @@ public class EmergenciaService {
     }
 
     public OfertaResponseDto mapearOfertaADto(Oferta oferta) {
+        String ongNombre = oferta.getOngNombre();
+        if (oferta.esConsorcio()) {
+            List<String> nombres = new java.util.ArrayList<>();
+            nombres.add(oferta.getOngNombre());
+            for (OfertaParticipante p : oferta.getParticipantes()) {
+                if (p.getEstado() == com.grupo6.trabajodssd.backend.models.enums.EstadoParticipacion.ACEPTADA) {
+                    nombres.add(p.getOngNombre());
+                }
+            }
+            ongNombre = String.join(" + ", nombres) + " (Consorcio)";
+        }
+
         return OfertaResponseDto.builder()
                 .id(oferta.getId())
                 .loteId(oferta.getLote().getId())
-                .ongNombre(oferta.getOngNombre())
+                .ongNombre(ongNombre)
                 .recursoOfrecido(oferta.getRecursoOfrecido())
                 .cantidadOfrecida(oferta.getCantidadOfrecida())
                 .observaciones(oferta.getObservaciones())
                 .fechaCreacion(oferta.getFechaCreacion())
+                .estado(oferta.getEstado())
+                .recursoNacionalId(oferta.getRecursoNacionalId())
+                .fechaFinalizacion(oferta.getFechaFinalizacion())
                 .build();
     }
 }

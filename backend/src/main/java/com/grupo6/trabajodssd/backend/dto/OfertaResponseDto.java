@@ -1,5 +1,6 @@
 package com.grupo6.trabajodssd.backend.dto;
 
+import com.grupo6.trabajodssd.backend.models.enums.OfertaEstado;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -21,4 +22,7 @@ public class OfertaResponseDto {
     private Integer cantidadOfrecida;
     private String observaciones;
     private LocalDateTime fechaCreacion;
+    private OfertaEstado estado;
+    private Long recursoNacionalId;
+    private LocalDateTime fechaFinalizacion;
 }
