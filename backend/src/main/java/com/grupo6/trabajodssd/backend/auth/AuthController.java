@@ -26,13 +26,10 @@ public class AuthController {
     public ResponseEntity<?> login(@RequestBody JwtRequest request) {
         try {
             String rawUser = request.username();
-
             String bonitaUser = rawUser.contains("@") ? rawUser.split("@")[0] : rawUser;
 
-
-            HttpHeaders auth = bonitaService.login(rawUser, request.password());
+            HttpHeaders auth = bonitaService.login(bonitaUser, request.password());
             bonitaService.logout(auth);
-
 
             String token = jwtUtil.generateToken(bonitaUser, request.password());
             return ResponseEntity.ok(new JwtResponse(token));

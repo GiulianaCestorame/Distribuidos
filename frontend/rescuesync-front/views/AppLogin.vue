@@ -25,6 +25,8 @@ const handleLogin = async () => {
     rolUsuario = 'OPERADOR_MUNICIPAL'
   } else if (email.value.includes("@coo")) {
     rolUsuario = 'CENTRO_COORDINADOR'
+  } else if (email.value.includes("@admin")) {
+    rolUsuario = 'DIRECTIVO'
   }
 
   try {
@@ -38,6 +40,8 @@ const handleLogin = async () => {
 
     if (rolUsuario === 'REPRESENTANTE_ONG') {
       router.push({ name: 'panel-ong' })
+    } else if (rolUsuario === 'DIRECTIVO') {
+      router.push({ name: 'dashboard-directivo' })
     } else {
       router.go(0)
     }
