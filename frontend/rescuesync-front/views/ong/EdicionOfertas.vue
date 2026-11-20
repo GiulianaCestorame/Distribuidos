@@ -4,6 +4,7 @@ import {
 	actualizarOferta,
 	getHistorialOferta,
 	getOfertas,
+	finalizarOferta,
 } from '@/api/ofertaService.js'
 
 const ofertas = ref([])
@@ -17,6 +18,7 @@ const formulario = ref({
 	observaciones: ''
 })
 
+const finalizando = ref(false)
 const guardando = ref(false)
 const mensajeGuardado = ref('')
 const errorGuardar = ref('')
@@ -29,6 +31,16 @@ const ofertaSeleccionada = computed(() =>
 	ofertas.value.find(
 		oferta => oferta.id === ofertaSeleccionadaId.value
 	)
+)
+
+const esEditable = computed(() =>
+	ofertaSeleccionada.value &&
+	ofertaSeleccionada.value.estado !== 'FINALIZADA'
+)
+
+const puedeFinalizar = computed(() =>
+	ofertaSeleccionada.value &&
+	ofertaSeleccionada.value.estado !== 'FINALIZADA'
 )
 
 const seleccionarOferta = (oferta) => {
@@ -68,6 +80,46 @@ async function cargarHistorial(ofertaId) {
 		if (ofertaSeleccionadaId.value === ofertaId) {
 			cargandoHistorial.value = false
 		}
+	}
+}
+
+function formatearEstadoOferta(estado) {
+	const estados = {
+		REGISTRADA: 'Registrada',
+		ADJUDICADA: 'Adjudicada',
+		EN_EJECUCION: 'En ejecución',
+		FINALIZADA: 'Finalizada',
+	}
+	return estados[estado] || estado || 'Registrada'
+}
+
+async function marcarComoFinalizada() {
+	if (!ofertaSeleccionada.value) return
+
+	const ofertaId = ofertaSeleccionada.value.id
+	finalizando.value = true
+	mensajeGuardado.value = ''
+	errorGuardar.value = ''
+
+	try {
+		const res = await finalizarOferta(ofertaId)
+
+		const indice = ofertas.value.findIndex((o) => o.id === ofertaId)
+		if (indice !== -1) {
+			ofertas.value[indice] = {
+				...ofertas.value[indice],
+				estado: res.estado || 'FINALIZADA',
+				fechaFinalizacion: res.fechaFinalizacion,
+			}
+		}
+
+		mensajeGuardado.value =
+			res.mensaje || 'Actividad marcada como finalizada en Bonita BPM.'
+	} catch (err) {
+		errorGuardar.value =
+			err.message || 'No se pudo finalizar la actividad.'
+	} finally {
+		finalizando.value = false
 	}
 }
 
@@ -214,7 +266,9 @@ onMounted(async () => {
 							Cantidad ofrecida: {{ oferta.cantidadOfrecida }}
 						</span>
 
-						<small>{{ oferta.ongNombre }}</small>
+						<small>
+							{{ oferta.ongNombre }} · {{ formatearEstadoOferta(oferta.estado) }}
+						</small>
 					</button>
 				</section>
 
@@ -225,10 +279,10 @@ onMounted(async () => {
 					<h2>Detalle de la oferta</h2>
 
 					<label>
-						ONG
+						Estado actual
 						<input
 							type="text"
-							:value="ofertaSeleccionada.ongNombre"
+							:value="formatearEstadoOferta(ofertaSeleccionada.estado)"
 							readonly
 						>
 					</label>
@@ -238,6 +292,7 @@ onMounted(async () => {
 						<input
 							v-model="formulario.recursoOfrecido"
 							type="text"
+							:readonly="!esEditable"
 							required
 						>
 					</label>
@@ -249,6 +304,7 @@ onMounted(async () => {
 							type="number"
 							min="1"
 							step="1"
+							:readonly="!esEditable"
 							required
 						>
 					</label>
@@ -258,6 +314,7 @@ onMounted(async () => {
 						<textarea
 							v-model="formulario.observaciones"
 							rows="4"
+							:readonly="!esEditable"
 						></textarea>
 					</label>
 
@@ -275,14 +332,27 @@ onMounted(async () => {
 						{{ errorGuardar }}
 					</p>
 
-					<button
-						type="button"
-						class="primary-button"
-						:disabled="guardando"
-						@click="guardarCambios"
-					>
-						{{ guardando ? 'Guardando...' : 'Guardar cambios' }}
-					</button>
+					<div class="offer-actions">
+						<button
+							v-if="esEditable"
+							type="button"
+							class="primary-button"
+							:disabled="guardando || finalizando"
+							@click="guardarCambios"
+						>
+							{{ guardando ? 'Guardando...' : 'Guardar cambios' }}
+						</button>
+
+						<button
+							v-if="puedeFinalizar"
+							type="button"
+							class="finish-button"
+							:disabled="guardando || finalizando"
+							@click="marcarComoFinalizada"
+						>
+							{{ finalizando ? 'Finalizando en Bonita...' : 'Marcar actividad como finalizada' }}
+						</button>
+					</div>
 
 					<section class="history-block">
 						<h3>Historial de modificaciones</h3>
@@ -589,6 +659,37 @@ p {
 	font-size: 12px;
 	border: 1px solid #e4e9e3;
 	background: #fffefa;
+}
+
+.offer-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+
+.finish-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 40px;
+	padding: 0 18px;
+	border: 1px solid #173b32;
+	border-radius: 4px;
+	background: #173b32;
+	color: #fffefa;
+	font-family: inherit;
+	font-size: 12px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.finish-button:hover:not(:disabled) {
+	background: #245145;
+}
+
+.finish-button:disabled {
+	opacity: 0.6;
+	cursor: not-allowed;
 }
 
 @media (max-width: 700px) {

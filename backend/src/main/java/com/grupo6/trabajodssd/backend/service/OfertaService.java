@@ -30,17 +30,20 @@ import java.time.LocalDateTime;
 @Service
 @RequiredArgsConstructor
 public class OfertaService {
-
     private final LoteRepository loteRepository;
     private final OfertaRepository ofertaRepository;
     private final EmergenciaService emergenciaService;
 	private final OfertaVersionRepository ofertaVersionRepository;
     private final BonitaService bonitaService;
     private final JwtUtil jwtUtil;
-    private final ObjectMapper objectMapper;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Transactional
     public OfertaResponseDto registrarOferta(Long loteId, OfertaRequestDto dto, String ongUsuario) {
+		if (ongUsuario == null || ongUsuario.isBlank()) {
+    		throw new IllegalStateException("Se requiere iniciar sesión con una cuenta de ONG para registrar ofertas.");
+		}
+
         Lote lote = loteRepository.findById(loteId)
                 .orElseThrow(() -> new RuntimeException("Lote no encontrado con ID: " + loteId));
 
@@ -210,13 +213,14 @@ public class OfertaService {
 			String password = jwtUtil.extractPassword(token);
 			String caseId = oferta.getLote().getEmergencia().getCaseId();
 
-			String jsonRecursos = objectMapper.writeValueAsString(List.of(
-					Map.of(
-							"recursoId", oferta.getRecursoNacionalId(),
-							"cantidad", oferta.getCantidadOfrecida(),
-							"esConsumible", Boolean.TRUE.equals(oferta.getEsConsumible())
-					)
-			));
+			String jsonRecursos = "[]";
+			if (tieneRecursoNacional) {
+				Map<String, Object> item = new java.util.LinkedHashMap<>();
+				item.put("recursoId", oferta.getRecursoNacionalId());
+				item.put("cantidad", oferta.getCantidadOfrecida());
+				item.put("esConsumible", Boolean.TRUE.equals(oferta.getEsConsumible()));
+				jsonRecursos = objectMapper.writeValueAsString(List.of(item));
+			}
 
 			bonitaService.actualizarVariableYCompletarTarea(
 					username,
@@ -246,11 +250,8 @@ public class OfertaService {
 	}
 
 	private void validarPropietario(Oferta oferta, String ongUsuario) {
-		if (oferta.getOngUsuario() != null
-				&& !oferta.getOngUsuario().equals(ongUsuario)) {
-			throw new IllegalStateException(
-					"No tenés permisos para operar sobre esta oferta."
-			);
-		}
+        if (ongUsuario == null || oferta.getOngUsuario() == null || !oferta.getOngUsuario().equals(ongUsuario)) {
+            throw new IllegalStateException("No tenés permisos para operar sobre esta oferta.");
+        }
 	}
 }

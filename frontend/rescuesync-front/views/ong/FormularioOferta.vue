@@ -218,7 +218,7 @@ const error = ref("");
 const exito = ref("");
 
 const form = reactive({
-	ongNombre: "",
+	ongNombre: obtenerUsuarioDesdeJwt(),
 	recursoOfrecido: "",
 	cantidadOfrecida: null,
 	observaciones: "",
@@ -258,6 +258,17 @@ async function cargarEmergencias() {
 		error.value =
 			err.message ||
 			"No se pudieron cargar las convocatorias abiertas.";
+	}
+}
+
+function obtenerUsuarioDesdeJwt() {
+	const token = localStorage.getItem("auth_token");
+	if (!token) return "";
+	try {
+		const payload = JSON.parse(atob(token.split(".")[1]));
+		return payload.sub || "";
+	} catch {
+		return "";
 	}
 }
 
@@ -342,7 +353,7 @@ async function registrarOferta() {
 		exito.value =
 			"La oferta fue registrada correctamente.";
 
-		form.ongNombre = "";
+		form.ongNombre = obtenerUsuarioDesdeJwt();
 		form.recursoOfrecido = "";
 		form.cantidadOfrecida = null;
 		form.observaciones = "";
