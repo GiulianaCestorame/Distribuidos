@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Getter
 @Setter
@@ -17,6 +18,7 @@ import java.time.LocalDateTime;
 public class OfertaResponseDto {
     private Long id;
     private Long loteId;
+    private String ongUsuario;
     private String ongNombre;
     private String recursoOfrecido;
     private Integer cantidadOfrecida;
@@ -24,5 +26,12 @@ public class OfertaResponseDto {
     private LocalDateTime fechaCreacion;
     private OfertaEstado estado;
     private Long recursoNacionalId;
+    private Boolean esConsumible;
     private LocalDateTime fechaFinalizacion;
+    private boolean esConsorcio;
+    private List<OfertaParticipanteResponseDto> participantes;
+    private Integer nivelCompetencia;
+    private String nivelRiesgo;
+    private Boolean habilitada;
+    private String observacionesValidacion;
 }

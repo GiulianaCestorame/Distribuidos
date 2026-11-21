@@ -1,12 +1,20 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import {
+	getOngsDisponibles,
+	getRecursosDisponibles,
+} from '@/api/inventarioService.js'
+import {
 	actualizarOferta,
+	finalizarOferta,
 	getHistorialOferta,
 	getOfertas,
+	invitarConsorcio,
 } from '@/api/ofertaService.js'
 
 const ofertas = ref([])
+const catalogoNacional = ref([])
+const ongsDisponibles = ref([])
 const ofertaSeleccionadaId = ref(null)
 const cargando = ref(true)
 const errorCarga = ref('')
@@ -14,16 +22,38 @@ const errorCarga = ref('')
 const formulario = ref({
 	recursoOfrecido: '',
 	cantidadOfrecida: 1,
-	observaciones: ''
+	observaciones: '',
+	recursoNacionalId: null,
+	esConsumible: false
 })
 
+const finalizando = ref(false)
 const guardando = ref(false)
 const mensajeGuardado = ref('')
 const errorGuardar = ref('')
 
+const invitacionForm = ref({
+	ongSeleccionadaId: '',
+	ongUsuario: '',
+	ongNombre: ''
+})
+const invitando = ref(false)
+const mensajeInvitacion = ref('')
+const errorInvitacion = ref('')
+
 const historial = ref([])
 const cargandoHistorial = ref(false)
 const errorHistorial = ref('')
+
+const usuarioActual = computed(() => {
+	const token = localStorage.getItem('auth_token')
+	if (!token) return ''
+	try {
+		return JSON.parse(atob(token.split('.')[1])).sub || ''
+	} catch {
+		return ''
+	}
+})
 
 const ofertaSeleccionada = computed(() =>
 	ofertas.value.find(
@@ -31,19 +61,96 @@ const ofertaSeleccionada = computed(() =>
 	)
 )
 
+const esTitular = computed(() =>
+	Boolean(
+		ofertaSeleccionada.value &&
+		ofertaSeleccionada.value.ongUsuario === usuarioActual.value
+	)
+)
+
+const miParticipacion = computed(() => {
+	if (!ofertaSeleccionada.value || esTitular.value) return null
+	return (ofertaSeleccionada.value.participantes || []).find(
+		(p) => p.ongUsuario === usuarioActual.value && p.estado === 'ACEPTADA'
+	) || null
+})
+
+const esEditable = computed(() =>
+	Boolean(
+		ofertaSeleccionada.value &&
+		ofertaSeleccionada.value.estado !== 'FINALIZADA'
+	)
+)
+
+const puedeFinalizar = computed(() =>
+	Boolean(
+		ofertaSeleccionada.value &&
+		esTitular.value &&
+		ofertaSeleccionada.value.estado !== 'FINALIZADA'
+	)
+)
+
 const seleccionarOferta = (oferta) => {
 	ofertaSeleccionadaId.value = oferta.id
 
+	const propio = oferta.ongUsuario !== usuarioActual.value
+		? (oferta.participantes || []).find(
+			(p) => p.ongUsuario === usuarioActual.value && p.estado === 'ACEPTADA'
+		)
+		: null
+
 	formulario.value = {
-		recursoOfrecido: oferta.recursoOfrecido,
-		cantidadOfrecida: oferta.cantidadOfrecida,
-		observaciones: oferta.observaciones ?? ''
+		recursoOfrecido: propio ? propio.recursoOfrecido : oferta.recursoOfrecido,
+		cantidadOfrecida: propio ? propio.cantidadOfrecida : oferta.cantidadOfrecida,
+		observaciones: oferta.observaciones ?? '',
+		recursoNacionalId: propio ? (propio.recursoNacionalId ?? null) : (oferta.recursoNacionalId ?? null),
+		esConsumible: propio ? Boolean(propio.esConsumible) : Boolean(oferta.esConsumible)
 	}
 
 	mensajeGuardado.value = ''
 	errorGuardar.value = ''
+	mensajeInvitacion.value = ''
+	errorInvitacion.value = ''
+	invitacionForm.value = { ongSeleccionadaId: '', ongUsuario: '', ongNombre: '' }
 
 	void cargarHistorial(oferta.id)
+}
+
+function onSeleccionarOngCatalogo() {
+	const encontrada = ongsDisponibles.value.find(
+		(o) => o.id === Number(invitacionForm.value.ongSeleccionadaId)
+	)
+	if (encontrada) {
+		invitacionForm.value.ongNombre = encontrada.nombre
+	}
+}
+
+async function enviarInvitacionConsorcio() {
+	if (!ofertaSeleccionada.value) return
+	errorInvitacion.value = ''
+	mensajeInvitacion.value = ''
+
+	if (!invitacionForm.value.ongUsuario.trim() || !invitacionForm.value.ongNombre.trim()) {
+		errorInvitacion.value = 'Completá el usuario de plataforma y el nombre de la ONG a invitar.'
+		return
+	}
+
+	invitando.value = true
+	try {
+		const creada = await invitarConsorcio(ofertaSeleccionada.value.id, {
+			ongUsuario: invitacionForm.value.ongUsuario.trim(),
+			ongNombre: invitacionForm.value.ongNombre.trim()
+		})
+
+		const listaActual = ofertaSeleccionada.value.participantes || []
+		ofertaSeleccionada.value.participantes = [...listaActual, creada]
+		invitacionForm.value = { ongSeleccionadaId: '', ongUsuario: '', ongNombre: '' }
+		mensajeInvitacion.value = `Invitación enviada a ${creada.ongNombre} (${creada.ongUsuario}).`
+	} catch (err) {
+		errorInvitacion.value = err.message || 'No se pudo enviar la invitación.'
+	} finally {
+		invitando.value = false
+	}
 }
 
 async function cargarHistorial(ofertaId) {
@@ -54,8 +161,6 @@ async function cargarHistorial(ofertaId) {
 	try {
 		const datos = await getHistorialOferta(ofertaId)
 
-		// Evita mostrar el historial de otra oferta si se seleccionó
-		// una diferente mientras se esperaba la respuesta.
 		if (ofertaSeleccionadaId.value === ofertaId) {
 			historial.value = Array.isArray(datos) ? datos : []
 		}
@@ -71,6 +176,46 @@ async function cargarHistorial(ofertaId) {
 	}
 }
 
+function formatearEstadoOferta(estado) {
+	const estados = {
+		REGISTRADA: 'Registrada',
+		ADJUDICADA: 'Adjudicada',
+		EN_EJECUCION: 'En ejecución',
+		FINALIZADA: 'Finalizada',
+	}
+	return estados[estado] || estado || 'Registrada'
+}
+
+async function marcarComoFinalizada() {
+	if (!ofertaSeleccionada.value) return
+
+	const ofertaId = ofertaSeleccionada.value.id
+	finalizando.value = true
+	mensajeGuardado.value = ''
+	errorGuardar.value = ''
+
+	try {
+		const res = await finalizarOferta(ofertaId)
+
+		const indice = ofertas.value.findIndex((o) => o.id === ofertaId)
+		if (indice !== -1) {
+			ofertas.value[indice] = {
+				...ofertas.value[indice],
+				estado: res.estado || 'FINALIZADA',
+				fechaFinalizacion: res.fechaFinalizacion,
+			}
+		}
+
+		mensajeGuardado.value =
+			res.mensaje || 'Actividad marcada como finalizada en Bonita BPM.'
+	} catch (err) {
+		errorGuardar.value =
+			err.message || 'No se pudo finalizar la actividad.'
+	} finally {
+		finalizando.value = false
+	}
+}
+
 async function guardarCambios() {
 	if (!ofertaSeleccionada.value) {
 		return
@@ -80,6 +225,8 @@ async function guardarCambios() {
 	const recurso = formulario.value.recursoOfrecido.trim()
 	const cantidad = Number(formulario.value.cantidadOfrecida)
 	const observaciones = formulario.value.observaciones
+	const recursoNacionalId = formulario.value.recursoNacionalId
+	const esConsumible = Boolean(formulario.value.esConsumible)
 
 	if (!recurso) {
 		errorGuardar.value = 'El recurso ofrecido es obligatorio.'
@@ -101,6 +248,8 @@ async function guardarCambios() {
 			recursoOfrecido: recurso,
 			cantidadOfrecida: cantidad,
 			observaciones,
+			recursoNacionalId,
+			esConsumible
 		})
 
 		if (!actualizada || actualizada.id == null) {
@@ -109,8 +258,6 @@ async function guardarCambios() {
 			)
 		}
 
-		// Reemplaza la oferta en la lista con los datos devueltos
-		// por el backend, sin crear una oferta nueva.
 		const indice = ofertas.value.findIndex(
 			oferta => oferta.id === actualizada.id
 		)
@@ -120,15 +267,26 @@ async function guardarCambios() {
 		}
 
 		if (ofertaSeleccionadaId.value === ofertaId) {
+			const propioActualizado = actualizada.ongUsuario !== usuarioActual.value
+				? (actualizada.participantes || []).find(
+					(p) => p.ongUsuario === usuarioActual.value && p.estado === 'ACEPTADA'
+				)
+				: null
+
 			formulario.value = {
-				recursoOfrecido: actualizada.recursoOfrecido,
-				cantidadOfrecida: actualizada.cantidadOfrecida,
-				observaciones: actualizada.observaciones ?? ''
+				recursoOfrecido: propioActualizado ? propioActualizado.recursoOfrecido : actualizada.recursoOfrecido,
+				cantidadOfrecida: propioActualizado ? propioActualizado.cantidadOfrecida : actualizada.cantidadOfrecida,
+				observaciones: actualizada.observaciones ?? '',
+				recursoNacionalId: propioActualizado
+					? (propioActualizado.recursoNacionalId ?? null)
+					: (actualizada.recursoNacionalId ?? null),
+				esConsumible: propioActualizado
+					? Boolean(propioActualizado.esConsumible)
+					: Boolean(actualizada.esConsumible)
 			}
 
 			mensajeGuardado.value = 'Cambios guardados correctamente.'
 
-			// Actualiza el historial para mostrar la versión anterior.
 			await cargarHistorial(ofertaId)
 		}
 	} catch (err) {
@@ -157,8 +315,14 @@ function formatearFecha(fecha) {
 
 onMounted(async () => {
 	try {
-		const datos = await getOfertas()
-		ofertas.value = Array.isArray(datos) ? datos : []
+		const [datosOfertas, datosCatalogo, datosOngs] = await Promise.all([
+			getOfertas(),
+			getRecursosDisponibles().catch(() => []),
+			getOngsDisponibles().catch(() => [])
+		])
+		ofertas.value = Array.isArray(datosOfertas) ? datosOfertas : []
+		catalogoNacional.value = Array.isArray(datosCatalogo) ? datosCatalogo : []
+		ongsDisponibles.value = Array.isArray(datosOngs) ? datosOngs : []
 	} catch (err) {
 		console.error('Error al cargar ofertas:', err)
 		errorCarga.value = err.message || 'No se pudieron cargar las ofertas.'
@@ -211,10 +375,15 @@ onMounted(async () => {
 						<strong>{{ oferta.recursoOfrecido }}</strong>
 
 						<span>
-							Cantidad ofrecida: {{ oferta.cantidadOfrecida }}
+							Cantidad total: {{ oferta.cantidadOfrecida }}
 						</span>
 
-						<small>{{ oferta.ongNombre }}</small>
+						<small>
+							{{ oferta.ongNombre }} · {{ formatearEstadoOferta(oferta.estado) }}
+							<template v-if="oferta.recursoNacionalId">
+								· Nacional #{{ oferta.recursoNacionalId }}
+							</template>
+						</small>
 					</button>
 				</section>
 
@@ -222,33 +391,75 @@ onMounted(async () => {
 					v-if="ofertaSeleccionada"
 					class="offer-edit"
 				>
-					<h2>Detalle de la oferta</h2>
+					<h2>
+						{{ esTitular ? 'Detalle de la oferta' : 'Tu aporte en el consorcio' }}
+					</h2>
+
+					<p v-if="!esTitular && miParticipacion" class="history-message">
+						Participás como organización aliada en la oferta de
+						<strong>{{ ofertaSeleccionada.ongNombre }}</strong>.
+					</p>
 
 					<label>
-						ONG
+						Estado actual
 						<input
 							type="text"
-							:value="ofertaSeleccionada.ongNombre"
+							:value="formatearEstadoOferta(ofertaSeleccionada.estado)"
 							readonly
 						>
 					</label>
 
 					<label>
-						Recurso ofrecido
+						{{ esTitular ? 'Recurso ofrecido' : 'Recurso que aporta tu organización' }}
 						<input
 							v-model="formulario.recursoOfrecido"
 							type="text"
+							:readonly="!esEditable"
 							required
 						>
 					</label>
 
 					<label>
-						Cantidad ofrecida
+						Recurso del Catálogo Nacional
+						<select
+							v-model="formulario.recursoNacionalId"
+							:disabled="!esEditable"
+						>
+							<option :value="null">
+								Sin vinculación nacional
+							</option>
+							<option
+								v-for="rec in catalogoNacional"
+								:key="rec.id"
+								:value="rec.id"
+							>
+								{{ rec.tipoRecurso }} — {{ rec.ongNombre }} (Disp: {{ rec.cantidadDisponible }})
+							</option>
+						</select>
+					</label>
+
+					<label
+						v-if="formulario.recursoNacionalId"
+						class="checkbox-label"
+					>
+						<input
+							v-model="formulario.esConsumible"
+							type="checkbox"
+							:disabled="!esEditable"
+						>
+						<span>
+							Recurso consumible (descuenta del stock total al finalizar)
+						</span>
+					</label>
+
+					<label>
+						{{ esTitular ? 'Cantidad ofrecida' : 'Cantidad que aporta tu organización' }}
 						<input
 							v-model.number="formulario.cantidadOfrecida"
 							type="number"
 							min="1"
 							step="1"
+							:readonly="!esEditable"
 							required
 						>
 					</label>
@@ -258,6 +469,7 @@ onMounted(async () => {
 						<textarea
 							v-model="formulario.observaciones"
 							rows="4"
+							:readonly="!esEditable || !esTitular"
 						></textarea>
 					</label>
 
@@ -275,14 +487,115 @@ onMounted(async () => {
 						{{ errorGuardar }}
 					</p>
 
-					<button
-						type="button"
-						class="primary-button"
-						:disabled="guardando"
-						@click="guardarCambios"
-					>
-						{{ guardando ? 'Guardando...' : 'Guardar cambios' }}
-					</button>
+					<div class="offer-actions">
+						<button
+							v-if="esEditable"
+							type="button"
+							class="primary-button"
+							:disabled="guardando || finalizando"
+							@click="guardarCambios"
+						>
+							{{ guardando ? 'Guardando...' : 'Guardar cambios' }}
+						</button>
+
+						<button
+							v-if="puedeFinalizar"
+							type="button"
+							class="finish-button"
+							:disabled="guardando || finalizando"
+							@click="marcarComoFinalizada"
+						>
+							{{ finalizando ? 'Finalizando en Bonita...' : 'Marcar actividad como finalizada' }}
+						</button>
+					</div>
+
+					<section class="history-block">
+						<h3>
+							Consorcio colaborativo
+							<span v-if="ofertaSeleccionada.esConsorcio">· Activo</span>
+						</h3>
+
+						<p
+							v-if="!ofertaSeleccionada.participantes || ofertaSeleccionada.participantes.length === 0"
+							class="history-message"
+						>
+							Esta oferta aún no tiene otras ONGs invitadas.
+						</p>
+
+						<ul v-else class="history-list">
+							<li
+								v-for="part in ofertaSeleccionada.participantes"
+								:key="part.id"
+								class="history-item"
+							>
+								<p>
+									<strong>{{ part.ongNombre }}</strong> ({{ part.ongUsuario }}) —
+									<strong>{{ part.estado }}</strong>
+								</p>
+								<p v-if="part.estado === 'ACEPTADA'">
+									Aporte: {{ part.cantidadOfrecida }} × {{ part.recursoOfrecido }}
+								</p>
+							</li>
+						</ul>
+
+						<div
+							v-if="esTitular && ofertaSeleccionada.estado === 'REGISTRADA'"
+							class="invite-box"
+						>
+							<h4>Invitar ONG aliada</h4>
+
+							<label>
+								ONG habilitada (Catálogo Nacional — opcional)
+								<select
+									v-model="invitacionForm.ongSeleccionadaId"
+									@change="onSeleccionarOngCatalogo"
+								>
+									<option value="">-- Elegir del catálogo o escribir abajo --</option>
+									<option
+										v-for="ong in ongsDisponibles"
+										:key="ong.id"
+										:value="ong.id"
+									>
+										{{ ong.nombre }} ({{ ong.nivelCertificacion }})
+									</option>
+								</select>
+							</label>
+
+							<label>
+								Nombre de la organización aliada
+								<input
+									v-model="invitacionForm.ongNombre"
+									type="text"
+									placeholder="Ej. Cascos Blancos"
+								/>
+							</label>
+
+							<label>
+								Usuario de sesión de la ONG (Bonita)
+								<input
+									v-model="invitacionForm.ongUsuario"
+									type="text"
+									placeholder="Ej. maria.ong"
+								/>
+							</label>
+
+							<p v-if="mensajeInvitacion" class="feedback-message success-message">
+								{{ mensajeInvitacion }}
+							</p>
+							<p v-if="errorInvitacion" class="feedback-message error-message">
+								{{ errorInvitacion }}
+							</p>
+
+							<button
+								type="button"
+								class="secondary-button"
+								:disabled="invitando"
+								@click="enviarInvitacionConsorcio"
+							>
+								{{ invitando ? 'Enviando invitación...' : '+ Invitar al consorcio' }}
+							</button>
+						</div>
+					</section>
 
 					<section class="history-block">
 						<h3>Historial de modificaciones</h3>
@@ -377,7 +690,18 @@ onMounted(async () => {
 	background: #44694f;
 }
 
-.primary-button:disabled {
+.secondary-button {
+	border: 1px solid #d4dbd6;
+	background: #fff;
+	color: #52785f;
+}
+
+.secondary-button:hover:not(:disabled) {
+	background: #f4f6f3;
+}
+
+.primary-button:disabled,
+.secondary-button:disabled {
 	opacity: 0.6;
 	cursor: not-allowed;
 }
@@ -505,7 +829,28 @@ p {
 	font-weight: 700;
 }
 
+.offer-edit .checkbox-label {
+	flex-direction: row;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 10px;
+	border: 1px solid #e4e9e3;
+	background: #f8f9f6;
+	font-size: 11px;
+	line-height: 1.4;
+	cursor: pointer;
+}
+
+.offer-edit .checkbox-label input[type="checkbox"] {
+	width: 15px;
+	height: 15px;
+	margin-top: 1px;
+	accent-color: #52785f;
+	flex-shrink: 0;
+}
+
 .offer-edit input,
+.offer-edit select,
 .offer-edit textarea {
 	width: 100%;
 	padding: 10px;
@@ -516,7 +861,8 @@ p {
 	box-sizing: border-box;
 }
 
-.offer-edit input[readonly] {
+.offer-edit input[readonly],
+.offer-edit select:disabled {
 	background: #f0f2ee;
 	color: #718078;
 }
@@ -532,6 +878,24 @@ p {
 
 .error-message {
 	color: #9a5d50;
+}
+
+.invite-box {
+	margin-top: 14px;
+	padding: 14px;
+	border: 1px solid #d8e0d9;
+	background: #f8f9f6;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.invite-box h4 {
+	margin: 0;
+	color: #2d4439;
+	font-family: Georgia, serif;
+	font-size: 14px;
+	font-weight: 400;
 }
 
 .history-block {
@@ -589,6 +953,37 @@ p {
 	font-size: 12px;
 	border: 1px solid #e4e9e3;
 	background: #fffefa;
+}
+
+.offer-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+
+.finish-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 40px;
+	padding: 0 18px;
+	border: 1px solid #173b32;
+	border-radius: 4px;
+	background: #173b32;
+	color: #fffefa;
+	font-family: inherit;
+	font-size: 12px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.finish-button:hover:not(:disabled) {
+	background: #245145;
+}
+
+.finish-button:disabled {
+	opacity: 0.6;
+	cursor: not-allowed;
 }
 
 @media (max-width: 700px) {

@@ -11,6 +11,8 @@ import GestionInventario from '../../views/ong/GestionInventario.vue'
 import FormularioOferta from '../../views/ong/FormularioOferta.vue'
 import EdicionOfertas from '../../views/ong/EdicionOfertas.vue'
 import DashboardDirectivoView from '../../views/directivo/DashboardDirectivoView.vue'
+import OfertasValidadasView from '../../views/municipalidad/OfertasValidadasView.vue'
+import PanelPrincipalMunicipalidad from '../../views/municipalidad/PanelPrincipalMunicipalidad.vue'
 
 const baseUrl = import.meta.env.BASE_URL
 
@@ -76,6 +78,18 @@ const routes = [
     component: DashboardDirectivoView,
     meta: { requiresAuth: true, rolesPermitidos: ['DIRECTIVO'] }
   },
+  {
+    path: '/municipalidad',
+    name: 'panel-municipalidad',
+    component: PanelPrincipalMunicipalidad,
+    meta: { requiresAuth: true, rolesPermitidos: ['OPERADOR_MUNICIPAL'] }
+  },
+  {
+    path: '/municipalidad/ofertas',
+    name: 'ofertas-validadas-municipalidad',
+    component: OfertasValidadasView,
+    meta: { requiresAuth: true, rolesPermitidos: ['OPERADOR_MUNICIPAL'] }
+  },
 ]
 
 export const router = createRouter({
@@ -114,6 +128,8 @@ router.beforeEach((to, from, next) => {
     localStorage.clear()
     return next({ name: 'login' })
   }
+
+
 
   // CASO DEFAULT: Si cumple con todas las reglas, entonces permitirle navegar sin problemas.
   next()

@@ -63,6 +63,18 @@ public class Oferta {
     @Column(nullable = false)
     private LocalDateTime fechaCreacion;
 
+    @Column(name = "nivel_competencia")
+    private Integer nivelCompetencia;
+
+    @Column(name = "nivel_riesgo")
+    private String nivelRiesgo;
+
+    @Column(name = "habilitada")
+    private Boolean habilitada;
+
+    @Column(name = "observaciones_validacion", length = 500)
+    private String observacionesValidacion;
+
     @OneToMany(mappedBy = "oferta", cascade = CascadeType.ALL, orphanRemoval = true)
     @JsonManagedReference
     private List<OfertaParticipante> participantes = new ArrayList<>();

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.grupo6.trabajodssd.backend.dto.EmergenciaDetalleDto;
 import com.grupo6.trabajodssd.backend.dto.LoteResponseDto;
+import com.grupo6.trabajodssd.backend.dto.OfertaParticipanteResponseDto;
 import com.grupo6.trabajodssd.backend.dto.OfertaResponseDto;
 import com.grupo6.trabajodssd.backend.jwt.JwtUtil;
 import com.grupo6.trabajodssd.backend.models.Emergencia;
@@ -11,7 +12,10 @@ import com.grupo6.trabajodssd.backend.models.Lote;
 import com.grupo6.trabajodssd.backend.models.Oferta;
 import com.grupo6.trabajodssd.backend.models.OfertaParticipante;
 import com.grupo6.trabajodssd.backend.models.enums.EstadoEmergencia;
+import com.grupo6.trabajodssd.backend.models.enums.EstadoParticipacion;
+import com.grupo6.trabajodssd.backend.models.enums.OfertaEstado;
 import com.grupo6.trabajodssd.backend.repositories.EmergenciaRepository;
+import com.grupo6.trabajodssd.backend.repositories.OfertaRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpEntity;
@@ -22,6 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestTemplate;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +38,7 @@ import java.util.stream.Collectors;
 public class EmergenciaService {
 
     private final EmergenciaRepository emergenciaRepository;
+    private final OfertaRepository ofertaRepository;
     private final BonitaService bonitaService;
     private final JwtUtil jwtUtil;
 
@@ -48,6 +54,7 @@ public class EmergenciaService {
                 .map(this::mapearADetalleDto)
                 .collect(Collectors.toList());
     }
+
     @Transactional(readOnly = true)
     public EmergenciaDetalleDto obtenerPorId(Long id) {
         Emergencia em = emergenciaRepository.findById(id)
@@ -240,22 +247,56 @@ public class EmergenciaService {
                 .build();
     }
 
+    public OfertaParticipanteResponseDto mapearParticipanteADto(OfertaParticipante p) {
+        Oferta oferta = p.getOferta();
+        Lote lote = oferta.getLote();
+        Emergencia emergencia = lote.getEmergencia();
+
+        return new OfertaParticipanteResponseDto(
+                p.getId(),
+                oferta.getId(),
+                lote.getId(),
+                lote.getNombre(),
+                lote.getUnidadMedida(),
+                emergencia.getId(),
+                emergencia.getZonaAfectada(),
+                emergencia.getEstado(),
+                oferta.getOngUsuario(),
+                oferta.getOngNombre(),
+                oferta.getRecursoOfrecido(),
+                oferta.getCantidadOfrecida(),
+                p.getOngUsuario(),
+                p.getOngNombre(),
+                p.getRecursoOfrecido(),
+                p.getCantidadOfrecida(),
+                p.getRecursoNacionalId(),
+                p.getEsConsumible(),
+                p.getEstado(),
+                p.getFechaInvitacion()
+        );
+    }
+
     public OfertaResponseDto mapearOfertaADto(Oferta oferta) {
         String ongNombre = oferta.getOngNombre();
         if (oferta.esConsorcio()) {
-            List<String> nombres = new java.util.ArrayList<>();
+            List<String> nombres = new ArrayList<>();
             nombres.add(oferta.getOngNombre());
             for (OfertaParticipante p : oferta.getParticipantes()) {
-                if (p.getEstado() == com.grupo6.trabajodssd.backend.models.enums.EstadoParticipacion.ACEPTADA) {
+                if (p.getEstado() == EstadoParticipacion.ACEPTADA) {
                     nombres.add(p.getOngNombre());
                 }
             }
             ongNombre = String.join(" + ", nombres) + " (Consorcio)";
         }
 
+        List<OfertaParticipanteResponseDto> participantesDto = oferta.getParticipantes() != null
+                ? oferta.getParticipantes().stream().map(this::mapearParticipanteADto).collect(Collectors.toList())
+                : List.of();
+
         return OfertaResponseDto.builder()
                 .id(oferta.getId())
                 .loteId(oferta.getLote().getId())
+                .ongUsuario(oferta.getOngUsuario())
                 .ongNombre(ongNombre)
                 .recursoOfrecido(oferta.getRecursoOfrecido())
                 .cantidadOfrecida(oferta.getCantidadOfrecida())
@@ -263,7 +304,96 @@ public class EmergenciaService {
                 .fechaCreacion(oferta.getFechaCreacion())
                 .estado(oferta.getEstado())
                 .recursoNacionalId(oferta.getRecursoNacionalId())
+                .esConsumible(oferta.getEsConsumible())
                 .fechaFinalizacion(oferta.getFechaFinalizacion())
+                .esConsorcio(oferta.esConsorcio())
+                .participantes(participantesDto)
+                .nivelCompetencia(oferta.getNivelCompetencia())
+                .nivelRiesgo(oferta.getNivelRiesgo())
+                .habilitada(oferta.getHabilitada())
+                .observacionesValidacion(oferta.getObservacionesValidacion())
                 .build();
+    }
+
+    @Transactional
+    public boolean evaluarYCerrarEmergenciaSiCorresponde(Emergencia emergencia) {
+        if (emergencia == null || emergencia.getEstado() == EstadoEmergencia.FINALIZADA) {
+            return emergencia != null && emergencia.getEstado() == EstadoEmergencia.FINALIZADA;
+        }
+
+        List<Oferta> ofertasEmergencia = new ArrayList<>();
+        if (emergencia.getLotes() != null) {
+            for (Lote lote : emergencia.getLotes()) {
+                ofertasEmergencia.addAll(ofertaRepository.findByLoteId(lote.getId()));
+            }
+        }
+
+        if (ofertasEmergencia.isEmpty()) {
+            return false;
+        }
+
+        long finalizadas = ofertasEmergencia.stream()
+                .filter(o -> o.getEstado() == OfertaEstado.FINALIZADA)
+                .count();
+
+        if (finalizadas == 0) {
+            return false;
+        }
+
+        boolean hayEnEjecucionOAdjudicadas = ofertasEmergencia.stream()
+                .anyMatch(o -> o.getEstado() == OfertaEstado.ADJUDICADA
+                        || o.getEstado() == OfertaEstado.EN_EJECUCION);
+
+        if (hayEnEjecucionOAdjudicadas) {
+            return false;
+        }
+
+        // Si la emergencia aún no pasó por estado ADJUDICADA, exigimos que tampoco queden ofertas REGISTRADA sin finalizar
+        boolean hayRegistradasPendientes = ofertasEmergencia.stream()
+                .anyMatch(o -> o.getEstado() == OfertaEstado.REGISTRADA);
+
+        if (emergencia.getEstado() != EstadoEmergencia.ADJUDICADA && hayRegistradasPendientes) {
+            return false;
+        }
+
+        emergencia.setEstado(EstadoEmergencia.FINALIZADA);
+        emergencia.setFechaCierre(LocalDateTime.now());
+        emergenciaRepository.save(emergencia);
+
+        log.info("Emergencia ID {} cerrada automáticamente: todas las actividades concluyeron (estado = FINALIZADA).",
+                emergencia.getId());
+        return true;
+    }
+
+    @Transactional
+    public Emergencia finalizarEmergencia(Long emergenciaId) {
+        Emergencia emergencia = emergenciaRepository.findById(emergenciaId)
+                .orElseThrow(() -> new IllegalArgumentException("Emergencia no encontrada con ID: " + emergenciaId));
+
+        if (emergencia.getEstado() == EstadoEmergencia.FINALIZADA) {
+            return emergencia;
+        }
+
+        List<Oferta> ofertasEmergencia = new ArrayList<>();
+        if (emergencia.getLotes() != null) {
+            for (Lote lote : emergencia.getLotes()) {
+                ofertasEmergencia.addAll(ofertaRepository.findByLoteId(lote.getId()));
+            }
+        }
+
+        boolean hayActividadesPendientes = ofertasEmergencia.stream()
+                .anyMatch(o -> o.getEstado() == OfertaEstado.ADJUDICADA
+                        || o.getEstado() == OfertaEstado.EN_EJECUCION);
+
+        if (hayActividadesPendientes) {
+            throw new IllegalStateException(
+                    "No se puede cerrar la emergencia porque aún existen ofertas adjudicadas o en ejecución sin finalizar."
+            );
+        }
+
+        emergencia.setEstado(EstadoEmergencia.FINALIZADA);
+        emergencia.setFechaCierre(LocalDateTime.now());
+        log.info("Emergencia ID {} finalizada manualmente.", emergenciaId);
+        return emergenciaRepository.save(emergencia);
     }
 }
