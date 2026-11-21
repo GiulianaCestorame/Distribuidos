@@ -1,6 +1,8 @@
 package com.grupo6.trabajodssd.backend.service;
 
 import com.grupo6.trabajodssd.backend.dto.RecursoInventarioDto;
+import com.grupo6.trabajodssd.backend.dto.OngNacionalDto;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -13,6 +15,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
+@Slf4j
 @Service
 public class InventarioNacionalService {
 
@@ -49,6 +52,62 @@ public class InventarioNacionalService {
         return Arrays.asList(recursos);
     }
 
+    public void validarDisponibilidadRecurso(Long recursoNacionalId, Integer cantidadSolicitada) {
+        if (recursoNacionalId == null || cantidadSolicitada == null) {
+            return;
+        }
+
+        List<RecursoInventarioDto> recursos;
+        try {
+            recursos = listarRecursos();
+        } catch (Exception e) {
+            log.warn("No se pudo validar stock en API Cloud (se continúa en modo tolerante a fallos): {}", e.getMessage());
+            return;
+        }
+
+        RecursoInventarioDto recurso = recursos.stream()
+                .filter(r -> r.id() != null && r.id().equals(recursoNacionalId))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "El recurso nacional con ID " + recursoNacionalId + " no existe en el Sistema Nacional."
+                ));
+
+        if ("BLOQUEADO".equalsIgnoreCase(recurso.estado()) || "AGOTADO".equalsIgnoreCase(recurso.estado())) {
+            throw new IllegalStateException(
+                    "El recurso '" + recurso.tipoRecurso() + "' (" + recurso.ongNombre() + ") no se encuentra disponible (estado: " + recurso.estado() + ")."
+            );
+        }
+
+        int disponible = recurso.cantidadDisponible() != null ? recurso.cantidadDisponible() : 0;
+        if (disponible < cantidadSolicitada) {
+            throw new IllegalStateException(
+                    "Stock insuficiente en el Sistema Nacional para '" + recurso.tipoRecurso()
+                            + "'. Disponible: " + disponible + ", ofrecido: " + cantidadSolicitada + "."
+            );
+        }
+    }
+
+    public List<OngNacionalDto> listarOngsHabilitadas() {
+        try {
+            String token = obtenerToken();
+            HttpHeaders headers = new HttpHeaders();
+            headers.setBearerAuth(token);
+            HttpEntity<Void> entity = new HttpEntity<>(headers);
+
+            OngNacionalDto[] ongs = restTemplate.exchange(
+                    apiCloudUrl + "/api/ongs/available",
+                    HttpMethod.GET,
+                    entity,
+                    OngNacionalDto[].class
+            ).getBody();
+
+            return ongs != null ? Arrays.asList(ongs) : List.of();
+        } catch (Exception e) {
+            log.warn("No se pudo obtener el listado de ONGs desde API Cloud: {}", e.getMessage());
+            return List.of();
+        }
+    }
+
     private String obtenerToken() {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -58,7 +117,7 @@ public class InventarioNacionalService {
                 "password", password
         );
 
-        HttpEntity<Map<String, String>> entity =
+        HttpEntity entity =
                 new HttpEntity<>(body, headers);
 
         Map<?, ?> response = restTemplate.postForObject(
@@ -74,5 +133,30 @@ public class InventarioNacionalService {
         }
 
         return response.get("token").toString();
+    }
+
+    public void liberarRecursos(List<Map<String, Object>> recursosALiberar) {
+        if (recursosALiberar == null || recursosALiberar.isEmpty()) {
+            return;
+        }
+
+        try {
+            String token = obtenerToken();
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            headers.setBearerAuth(token);
+
+            HttpEntity<List<Map<String, Object>>> entity =
+                    new HttpEntity<List<Map<String, Object>>>(recursosALiberar, headers);
+
+            restTemplate.postForEntity(
+                    apiCloudUrl + "/api/recursos/liberar",
+                    entity,
+                    String.class
+            );
+            log.info("Recursos liberados directamente en API Cloud: {}", recursosALiberar);
+        } catch (Exception e) {
+            log.warn("No se pudieron liberar recursos directamente en API Cloud: {}", e.getMessage());
+        }
     }
 }

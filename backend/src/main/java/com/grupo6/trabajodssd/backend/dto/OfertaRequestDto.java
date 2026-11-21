@@ -25,4 +25,8 @@ public class OfertaRequestDto {
     private Integer cantidadOfrecida;
 
     private String observaciones;
+
+    private Long recursoNacionalId;
+
+    private Boolean esConsumible;
 }

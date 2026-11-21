@@ -38,3 +38,20 @@ export async function publicarConvocatoria(emergenciaId) {
 
 	return response.data
 }
+
+export async function getEstadoCaminoAlternativo(emergenciaId) {
+	const response = await api.get(`/emergencias/${emergenciaId}/estado-camino-alternativo`)
+	return response.data
+}
+
+export async function enviarDecisionCoordinador(emergenciaId, decision) {
+	const response = await api.post(`/emergencias/${emergenciaId}/decision-coordinador`, {
+		decision
+	})
+	return response.data
+}
+
+export async function finalizarEmergencia(emergenciaId) {
+	const response = await api.patch(`/emergencias/${emergenciaId}/finalizar`)
+	return response.data
+}
