@@ -69,8 +69,3 @@ export async function finalizarEmergencia(emergenciaId) {
 	const response = await api.patch(`/emergencias/${emergenciaId}/finalizar`)
 	return response.data
 }
-
-export async function getOfertasValidadas() {
-	const response = await api.get('/ofertas/validadas')
-	return response.data
-}
