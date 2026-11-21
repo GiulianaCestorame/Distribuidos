@@ -10,18 +10,11 @@ import com.grupo6.trabajodssd.backend.dto.OfertaResponseDto;
 import com.grupo6.trabajodssd.backend.dto.OfertaRespuestaInvitacionDto;
 import com.grupo6.trabajodssd.backend.dto.OfertaVersionResponseDto;
 import com.grupo6.trabajodssd.backend.jwt.JwtUtil;
-import com.grupo6.trabajodssd.backend.models.Emergencia;
-import com.grupo6.trabajodssd.backend.models.Lote;
-import com.grupo6.trabajodssd.backend.models.Oferta;
-import com.grupo6.trabajodssd.backend.models.OfertaParticipante;
-import com.grupo6.trabajodssd.backend.models.OfertaVersion;
+import com.grupo6.trabajodssd.backend.models.*;
 import com.grupo6.trabajodssd.backend.models.enums.EstadoEmergencia;
 import com.grupo6.trabajodssd.backend.models.enums.EstadoParticipacion;
 import com.grupo6.trabajodssd.backend.models.enums.OfertaEstado;
-import com.grupo6.trabajodssd.backend.repositories.LoteRepository;
-import com.grupo6.trabajodssd.backend.repositories.OfertaParticipanteRepository;
-import com.grupo6.trabajodssd.backend.repositories.OfertaRepository;
-import com.grupo6.trabajodssd.backend.repositories.OfertaVersionRepository;
+import com.grupo6.trabajodssd.backend.repositories.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -48,12 +41,17 @@ public class OfertaService {
     private final BonitaService bonitaService;
     private final JwtUtil jwtUtil;
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final OngNacionalRepository ongNacionalRepository;
+    private final ValidacionOngService validacionOngService;
 
     @Transactional
     public OfertaResponseDto registrarOferta(Long loteId, OfertaRequestDto dto, String ongUsuario) {
         if (ongUsuario == null || ongUsuario.isBlank()) {
             throw new IllegalStateException("Se requiere iniciar sesión con una cuenta de ONG para registrar ofertas.");
         }
+
+        OngNacional ong = ongNacionalRepository.findByUsernameResponsable(ongUsuario)
+                .orElseThrow(() -> new IllegalStateException("El usuario '" + ongUsuario + "' no tiene una ONG vinculada."));
 
         Lote lote = loteRepository.findById(loteId)
                 .orElseThrow(() -> new RuntimeException("Lote no encontrado con ID: " + loteId));
@@ -70,9 +68,11 @@ public class OfertaService {
             );
         }
 
+        var evaluacion = validacionOngService.evaluarOng(ong);
+
         Oferta oferta = new Oferta(
                 lote,
-                dto.getOngNombre(),
+                ong.getNombre(),
                 dto.getRecursoOfrecido(),
                 dto.getCantidadOfrecida(),
                 dto.getObservaciones()
@@ -81,15 +81,21 @@ public class OfertaService {
         oferta.setEstado(OfertaEstado.REGISTRADA);
         oferta.setRecursoNacionalId(dto.getRecursoNacionalId());
         oferta.setEsConsumible(Boolean.TRUE.equals(dto.getEsConsumible()));
+        oferta.setNivelCompetencia(evaluacion.nivelCompetencia());
+        oferta.setNivelRiesgo(evaluacion.nivelRiesgo());
+        oferta.setHabilitada(evaluacion.habilitada());
+        oferta.setObservacionesValidacion(evaluacion.observaciones());
 
         Oferta guardada = ofertaRepository.save(oferta);
 
-        int actualCubierto = lote.getCantidadCubierta() != null ? lote.getCantidadCubierta() : 0;
-        lote.setCantidadCubierta(actualCubierto + dto.getCantidadOfrecida());
-        loteRepository.save(lote);
+        if (evaluacion.habilitada()) {
+            int actualCubierto = lote.getCantidadCubierta() != null ? lote.getCantidadCubierta() : 0;
+            lote.setCantidadCubierta(actualCubierto + dto.getCantidadOfrecida());
+            loteRepository.save(lote);
+        }
 
-        log.info("Oferta registrada exitosamente para el Lote ID {}. ONG: {}, Recurso: {} (Nacional ID: {}), Cantidad: {}",
-                loteId, dto.getOngNombre(), dto.getRecursoOfrecido(), dto.getRecursoNacionalId(), dto.getCantidadOfrecida());
+        log.info("Oferta registrada para Lote ID {}. ONG: {} (Competencia: {}, Riesgo: {}, Habilitada: {})",
+                loteId, ong.getNombre(), evaluacion.nivelCompetencia(), evaluacion.nivelRiesgo(), evaluacion.habilitada());
 
         return emergenciaService.mapearOfertaADto(guardada);
     }
@@ -111,6 +117,20 @@ public class OfertaService {
     @Transactional(readOnly = true)
     public List<OfertaResponseDto> obtenerOfertasPorUsuario(String ongUsuario) {
         return ofertaRepository.findOfertasInvolucradas(ongUsuario).stream()
+                .map(emergenciaService::mapearOfertaADto)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public List<OfertaResponseDto> obtenerOfertasValidadas() {
+        return ofertaRepository.findByHabilitadaTrue().stream()
+                .map(emergenciaService::mapearOfertaADto)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public List<OfertaResponseDto> obtenerOfertasValidadasPorLote(Long loteId) {
+        return ofertaRepository.findByLoteIdAndHabilitadaTrue(loteId).stream()
                 .map(emergenciaService::mapearOfertaADto)
                 .collect(Collectors.toList());
     }

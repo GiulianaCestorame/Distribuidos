@@ -188,4 +188,15 @@ public class OfertaController {
 			return null;
 		}
 	}
+
+    @GetMapping("/ofertas/validadas")
+    public ResponseEntity<List<OfertaResponseDto>> obtenerOfertasValidadas() {
+        return ResponseEntity.ok(ofertaService.obtenerOfertasValidadas());
+    }
+
+    @GetMapping("/lotes/{loteId}/ofertas/validadas")
+    public ResponseEntity<List<OfertaResponseDto>> obtenerOfertasValidadasPorLote(@PathVariable Long loteId) {
+        return ResponseEntity.ok(ofertaService.obtenerOfertasValidadasPorLote(loteId));
+    }
+
 }

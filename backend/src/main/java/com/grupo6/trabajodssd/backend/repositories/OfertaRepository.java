@@ -20,4 +20,9 @@ public interface OfertaRepository extends JpaRepository<Oferta, Long> {
         ORDER BY o.fechaCreacion DESC
     """)
     List<Oferta> findOfertasInvolucradas(@Param("ongUsuario") String ongUsuario);
+
+    List<Oferta> findByHabilitadaTrue();
+    List<Oferta> findByLoteIdAndHabilitadaTrue(Long loteId);
 }
+
+

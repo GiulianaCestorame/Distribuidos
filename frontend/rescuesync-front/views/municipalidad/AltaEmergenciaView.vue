@@ -56,7 +56,7 @@ async function registerEmergency() {
 <template>
 	<main class="emergency-page">
 		<header class="topbar">
-			<RouterLink class="brand-lockup" to="/" aria-label="RescueSync, volver al acceso">
+			<RouterLink class="brand-lockup" to="/municipalidad" aria-label="RescueSync, volver al panel municipal">
 				<span class="brand-mark" aria-hidden="true">R</span>
 				<span>RescueSync</span>
 			</RouterLink>
@@ -169,6 +169,10 @@ async function registerEmergency() {
 			</div>
 
 			<footer class="page-footer">
+				<RouterLink to="/municipalidad" class="back-link">
+					<span aria-hidden="true">←</span> Volver al panel municipal
+				</RouterLink>
+
 				<button class="logout-button" @click="logout" aria-label="Cerrar sesión">
 					Cerrar sesión
 				</button>

@@ -30,4 +30,8 @@ public class OfertaResponseDto {
     private LocalDateTime fechaFinalizacion;
     private boolean esConsorcio;
     private List<OfertaParticipanteResponseDto> participantes;
+    private Integer nivelCompetencia;
+    private String nivelRiesgo;
+    private Boolean habilitada;
+    private String observacionesValidacion;
 }

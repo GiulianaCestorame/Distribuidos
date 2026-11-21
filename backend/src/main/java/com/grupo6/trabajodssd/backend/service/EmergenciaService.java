@@ -308,6 +308,10 @@ public class EmergenciaService {
                 .fechaFinalizacion(oferta.getFechaFinalizacion())
                 .esConsorcio(oferta.esConsorcio())
                 .participantes(participantesDto)
+                .nivelCompetencia(oferta.getNivelCompetencia())
+                .nivelRiesgo(oferta.getNivelRiesgo())
+                .habilitada(oferta.getHabilitada())
+                .observacionesValidacion(oferta.getObservacionesValidacion())
                 .build();
     }
 
