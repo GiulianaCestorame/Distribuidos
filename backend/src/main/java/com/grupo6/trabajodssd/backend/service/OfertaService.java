@@ -34,7 +34,6 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class OfertaService {
-
     private final LoteRepository loteRepository;
     private final OfertaRepository ofertaRepository;
     private final OfertaParticipanteRepository ofertaParticipanteRepository;
@@ -42,7 +41,7 @@ public class OfertaService {
     private final OfertaVersionRepository ofertaVersionRepository;
     private final BonitaService bonitaService;
     private final JwtUtil jwtUtil;
-    private final ObjectMapper objectMapper;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Transactional
     public OfertaResponseDto registrarOferta(Long loteId, OfertaRequestDto dto, String ongUsuario) {
