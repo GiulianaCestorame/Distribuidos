@@ -40,6 +40,20 @@ export async function getEstadoCaminoAlternativo(emergenciaId) {
 export async function enviarDecisionCoordinador(emergenciaId, decision) {
 	const response = await api.post(`/emergencias/${emergenciaId}/decision-coordinador`, {
 		decision
-	})
+	})}
+// NOTA: los dos servicios siguientes necesitan endpoints que todavía faltan en el back
+// Contrato esperado:
+//   GET  /emergencias/{id}/ofertas-validadas
+//        -> [{ id, loteId, ongNombre, recursoOfrecido, cantidadOfrecida, observaciones,
+//              nivelHabilitacion, tipoLote }]   (tipoLote: 'PRINCIPAL' | 'APOYO')
+//   POST /emergencias/{id}/adjudicar   body: { ofertaIds: [1, 2, 3] }
+//        -> EmergenciaDetalleDto actualizado (estado ADJUDICADA)
+export async function getOfertasValidadas(emergenciaId) {
+	const response = await api.get(`/emergencias/${emergenciaId}/ofertas-validadas`)
+	return response.data
+}
+
+export async function adjudicarOfertas(emergenciaId, ofertaIds) {
+	const response = await api.post(`/emergencias/${emergenciaId}/adjudicar`, { ofertaIds })
 	return response.data
 }
