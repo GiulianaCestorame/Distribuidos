@@ -14,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequiredArgsConstructor
@@ -50,7 +51,7 @@ public class EmergenciaController {
 
             bonitaService.completarTarea(authHeaders, caseId, "1. Registrar Emergencia", username);
 
-            return ResponseEntity.ok("Emergencia registrada por" + username + "y derivada al Coordinador Regional.");
+            return ResponseEntity.ok("Emergencia registrada por " + username + " y derivada al Coordinador Regional.");
 
         } catch (Exception e) {
             e.printStackTrace();
@@ -88,5 +89,47 @@ public class EmergenciaController {
     @GetMapping("/by-case/{caseId}/ofertas-consolidadas")
     public ResponseEntity<EmergenciaDetalleDto> obtenerConsolidadoBonita(@PathVariable String caseId) {
         return ResponseEntity.ok(emergenciaService.obtenerConsolidadoPorCaseId(caseId));
+    }
+
+    @GetMapping("/{id}/estado-camino-alternativo")
+    public ResponseEntity<?> consultarCaminoAlternativo(
+            @PathVariable Long id,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        return ResponseEntity.ok(emergenciaService.verificarEstadoCaminoAlternativo(id, authHeader));
+    }
+
+    @PostMapping("/{id}/decision-coordinador")
+    public ResponseEntity<?> registrarDecisionCoordinador(
+            @PathVariable Long id,
+            @RequestBody com.grupo6.trabajodssd.backend.dto.DecisionCoordinadorRequestDto request,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        try {
+            EmergenciaDetalleDto actualizada = emergenciaService.procesarDecisionCoordinador(
+                    id, request.decision(), authHeader
+            );
+            return ResponseEntity.ok(actualizada);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Error al procesar la decisión del coordinador en Bonita BPM: " + e.getMessage());
+        }
+    }
+
+    @PatchMapping("/{id}/finalizar")
+    public ResponseEntity<?> finalizarEmergencia(@PathVariable Long id) {
+        try {
+            Emergencia cerrada = emergenciaService.finalizarEmergencia(id);
+            return ResponseEntity.ok(Map.of(
+                    "id", cerrada.getId(),
+                    "estado", cerrada.getEstado(),
+                    "fechaCierre", cerrada.getFechaCierre(),
+                    "mensaje", "Emergencia marcada como FINALIZADA correctamente."
+            ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
+        }
     }
 }

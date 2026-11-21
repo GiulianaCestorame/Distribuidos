@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { login } from '@/api/authService.js'
 
 const router = useRouter()
 
@@ -24,25 +25,12 @@ const handleLogin = async () => {
     rolUsuario = 'OPERADOR_MUNICIPAL'
   } else if (email.value.includes("@coo")) {
     rolUsuario = 'CENTRO_COORDINADOR'
+  } else if (email.value.includes("@admin")) {
+    rolUsuario = 'DIRECTIVO'
   }
 
   try {
-    const response = await fetch('http://localhost:8082/api/auth/login', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        username: email.value, 
-        password: password.value 
-      })
-    })
-
-    if (!response.ok) {
-      throw new Error('Usuario o contraseña inválidos.')
-    }
-
-    const data = await response.json()
+    const data = await login(email.value, password.value)
 
     // Guardamos el token real que viene en JwtResponse y el rol calculado por el @
     localStorage.setItem('auth_token', data.token)
@@ -52,13 +40,15 @@ const handleLogin = async () => {
 
     if (rolUsuario === 'REPRESENTANTE_ONG') {
       router.push({ name: 'panel-ong' })
+    } else if (rolUsuario === 'DIRECTIVO') {
+      router.push({ name: 'dashboard-directivo' })
     } else {
       router.go(0)
     }
 
   } catch (error) {
-    if (error instanceof TypeError || error.message.includes('Failed to fetch')) {
-      errorMessage.value = 'Usuario o contraseña inválidos.'  
+    if (error.response?.status === 401 || error.response?.status === 403) {
+      errorMessage.value = 'Usuario o contraseña inválidos.'
     } else {
       errorMessage.value = error.message
     }

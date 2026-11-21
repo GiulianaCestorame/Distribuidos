@@ -1,6 +1,7 @@
 package com.grupo6.trabajodssd.backend.controller;
 
 import com.grupo6.trabajodssd.backend.dto.RecursoInventarioDto;
+import com.grupo6.trabajodssd.backend.dto.OngNacionalDto;
 import com.grupo6.trabajodssd.backend.service.InventarioNacionalService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,5 +20,10 @@ public class InventarioController {
     @GetMapping("/recursos")
     public List<RecursoInventarioDto> listarRecursos() {
         return inventarioNacionalService.listarRecursos();
+    }
+    
+    @GetMapping("/ongs")
+    public List<OngNacionalDto> listarOngs() {
+        return inventarioNacionalService.listarOngsHabilitadas();
     }
 }

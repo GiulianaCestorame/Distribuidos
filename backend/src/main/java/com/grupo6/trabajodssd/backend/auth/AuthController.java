@@ -26,18 +26,11 @@ public class AuthController {
     public ResponseEntity<?> login(@RequestBody JwtRequest request) {
         try {
             String rawUser = request.username();
-            // Si en Vue escribe "lucas.op@mun", saca "lucas.op". Si escribe "lucas.op", lo deja igual.
             String bonitaUser = rawUser.contains("@") ? rawUser.split("@")[0] : rawUser;
-            String userEmailDomain = rawUser.contains("@") ? rawUser.split("@")[1] : "";
 
-            System.out.println("Intentando login con usuario: " + bonitaUser + " y dominio: " + userEmailDomain);
-
-            // Prueba en Bonita que el usuario y clave sean reales
-            String[] bonitaUserData = BonitaUserConnection.getBonitaUser(userEmailDomain);
-            HttpHeaders auth = bonitaService.login(bonitaUserData[0], bonitaUserData[1]);
+            HttpHeaders auth = bonitaService.login(bonitaUser, request.password());
             bonitaService.logout(auth);
 
-            // Genera el token con el usuario y su contraseña
             String token = jwtUtil.generateToken(bonitaUser, request.password());
             return ResponseEntity.ok(new JwtResponse(token));
         } catch (Exception e) {

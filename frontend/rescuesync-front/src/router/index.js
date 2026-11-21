@@ -8,6 +8,9 @@ import Notificaciones from '../../views/ong/Notificaciones.vue'
 import GestionInventario from '../../views/ong/GestionInventario.vue'
 import FormularioOferta from '../../views/ong/FormularioOferta.vue'
 import EdicionOfertas from '../../views/ong/EdicionOfertas.vue'
+import DashboardDirectivoView from '../../views/directivo/DashboardDirectivoView.vue'
+import OfertasValidadasView from '../../views/municipalidad/OfertasValidadasView.vue'
+import PanelPrincipalMunicipalidad from '../../views/municipalidad/PanelPrincipalMunicipalidad.vue'
 
 const baseUrl = import.meta.env.BASE_URL
 
@@ -55,6 +58,24 @@ const routes = [
     component: EdicionOfertas,
     meta: { requiresAuth: true, rolesPermitidos: ['REPRESENTANTE_ONG'] },
   },
+  {
+    path: '/directivo/dashboard',
+    name: 'dashboard-directivo',
+    component: DashboardDirectivoView,
+    meta: { requiresAuth: true, rolesPermitidos: ['DIRECTIVO'] }
+  },
+  {
+    path: '/municipalidad',
+    name: 'panel-municipalidad',
+    component: PanelPrincipalMunicipalidad,
+    meta: { requiresAuth: true, rolesPermitidos: ['OPERADOR_MUNICIPAL'] }
+  },
+  {
+    path: '/municipalidad/ofertas',
+    name: 'ofertas-validadas-municipalidad',
+    component: OfertasValidadasView,
+    meta: { requiresAuth: true, rolesPermitidos: ['OPERADOR_MUNICIPAL'] }
+  },
 ]
 
 export const router = createRouter({
@@ -78,19 +99,23 @@ router.beforeEach((to, from, next) => {
   if (to.name == 'login' && token) {
     if (userRole == 'REPRESENTANTE_ONG') { return next({ name: "panel-ong" }) }
     else if (userRole == 'CENTRO_COORDINADOR') { return next({ name: "publicacion-lotes" }) }
-    else if (userRole == 'OPERADOR_MUNICIPAL') { return next({ name: "alta-emergencia" }) }
+    else if (userRole === 'OPERADOR_MUNICIPAL') { return next({ name: 'panel-municipalidad' }) }
+    else if (userRole === 'DIRECTIVO') { return next({ name: 'dashboard-directivo' }) }
   }
 
   // CASO 3: Si la ruta requiere de un rol en específico...
   if (to.meta.rolesPermitidos && !to.meta.rolesPermitidos.includes(userRole)) {
     if (userRole === 'REPRESENTANTE_ONG') return next({ name: 'panel-ong' }) // Redirigir al usuario con rol ONG a la página que puede ver.
     else if (userRole == 'CENTRO_COORDINADOR') { return next({ name: "publicacion-lotes" }) }
-    else if (userRole == 'OPERADOR_MUNICIPAL') { return next({ name: "alta-emergencia" }) }
+    else if (userRole === 'OPERADOR_MUNICIPAL') { return next({ name: 'panel-municipalidad' }) }
+    else if (userRole === 'DIRECTIVO') { return next({ name: 'dashboard-directivo' }) }
 
     // Si no se reconoce el rol...
     localStorage.clear()
     return next({ name: 'login' })
   }
+
+
 
   // CASO DEFAULT: Si cumple con todas las reglas, entonces permitirle navegar sin problemas.
   next()

@@ -197,13 +197,27 @@
 
               <span>
                 {{ lot.categoria }} ·
-                {{ lot.cantidadRequerida }}
+                <template v-if="selectedEmergency.estado === 'REGISTRADA'">
+                  <input
+                    v-model.number="lot.cantidadRequerida"
+                    type="number"
+                    :min="lot.cantidadCubierta || 1"
+                    class="inline-qty-input"
+                  />
+                </template>
+                <template v-else>
+                  {{ lot.cantidadRequerida }}
+                </template>
                 {{ lot.unidadMedida }}
               </span>
             </div>
 
+            <div v-if="lot.id" class="lot-covered">
+              {{ lot.cantidadCubierta || 0 }} unidades ofrecidas
+            </div>
+
             <div
-              v-if="!lot.id && selectedEmergency.estado === 'REGISTRADA'"
+              v-if="selectedEmergency.estado === 'REGISTRADA' && (!lot.cantidadCubierta || lot.cantidadCubierta === 0)"
               class="lot-actions"
             >
               <button
@@ -213,10 +227,6 @@
               >
                 Quitar
               </button>
-            </div>
-
-            <div v-else-if="lot.id" class="lot-covered">
-              {{ lot.cantidadCubierta || 0 }} unidades ofrecidas
             </div>
           </div>
         </div>
@@ -267,6 +277,71 @@
         </button>
       </section>
 
+      <section
+      v-if="selectedEmergency && requiereDecisionAlternativa"
+      class="alternative-card"
+      >
+        <div class="section-heading">
+          <div>
+            <p class="section-eyebrow">03 · Camino Alternativo BPM</p>
+            <h2>Cobertura incompleta tras cierre de convocatoria</h2>
+          </div>
+          <span class="state-badge state-convocatoria_abierta">
+            Requiere decisión
+          </span>
+        </div>
+
+        <p class="alternative-intro">
+          La ventana temporal de ofertas finalizó sin cubrir el 100% de las necesidades definidas.
+          Seleccioná el curso de acción para continuar la orquestación en Bonita BPM:
+        </p>
+
+        <div class="alternative-summary">
+          <div
+            v-for="lot in lots"
+            :key="lot.id"
+            class="alt-lot-row"
+          >
+            <span><strong>{{ lot.nombre }}</strong> ({{ lot.categoria }})</span>
+            <span>
+              Cubierto: <strong>{{ lot.cantidadCubierta || 0 }}</strong> / {{ lot.cantidadRequerida }} {{ lot.unidadMedida }}
+            </span>
+          </div>
+        </div>
+
+        <div class="decision-actions">
+          <button
+            type="button"
+            class="decision-btn btn-reabrir"
+            :disabled="isSendingDecision"
+            @click="takeAlternativeDecision('reabrir')"
+          >
+            <strong>1. Reabrir convocatoria</strong>
+            <span>Abre una nueva ventana temporal con los mismos lotes</span>
+          </button>
+
+          <button
+            type="button"
+            class="decision-btn btn-reformular"
+            :disabled="isSendingDecision"
+            @click="takeAlternativeDecision('reformular')"
+          >
+            <strong>2. Reformular lotes</strong>
+            <span>Vuelve al paso 02 para redefinir necesidades y cantidades</span>
+          </button>
+
+          <button
+            type="button"
+            class="decision-btn btn-continuar"
+            :disabled="isSendingDecision"
+            @click="takeAlternativeDecision('continuar')"
+          >
+            <strong>3. Continuar cobertura parcial</strong>
+            <span>Avanza a validación nacional y adjudicación con lo recibido</span>
+          </button>
+        </div>
+      </section>
+
       <div
         v-if="feedback.message"
         class="feedback"
@@ -281,22 +356,21 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { getEstadoCaminoAlternativo, enviarDecisionCoordinador } from '@/api/emergenciaService.js'
+import {
+  generarLotes as generarLotesApi,
+  getEmergencias,
+  publicarConvocatoria,
+} from '@/api/emergenciaService.js'
 
 const router = useRouter()
-
-// PROVISORIO: Esta función limpia todo dato que se tenga del usuario (auth_token, user_role)
-function logout() {
-	localStorage.clear()
-	router.push("/")
-}
-
-const apiBaseUrl =
-  import.meta.env.VITE_API_URL || 'http://localhost:8082/api'
 
 const emergencies = ref([])
 const selectedEmergencyId = ref('')
 const selectedEmergency = ref(null)
 const lots = ref([])
+const requiereDecisionAlternativa = ref(false)
+const isSendingDecision = ref(false)
 
 const isLoadingEmergencies = ref(false)
 const isSubmitting = ref(false)
@@ -314,6 +388,12 @@ const newLot = reactive({
   unidadMedida: '',
 })
 
+// PROVISORIO: Esta función limpia todo dato que se tenga del usuario (auth_token, user_role)
+function logout() {
+	localStorage.clear()
+	router.push("/")
+}
+
 async function loadEmergencies() {
   isLoadingEmergencies.value = true
   feedback.value = {
@@ -322,40 +402,76 @@ async function loadEmergencies() {
   }
 
   try {
-    const response = await fetch(`${apiBaseUrl}/emergencias`)
-
-    if (!response.ok) {
-      throw new Error('No se pudieron cargar las emergencias.')
-    }
-
-    emergencies.value = await response.json()
+    emergencies.value = await getEmergencias()
   } catch (error) {
     feedback.value = {
       type: 'error',
-      message:
-        error instanceof TypeError
-          ? 'No se pudo conectar con el sistema. Verificá que el backend esté funcionando.'
-          : error.message,
+      message: error.message || 'No se pudieron cargar las emergencias.',
     }
   } finally {
     isLoadingEmergencies.value = false
   }
 }
 
-function selectEmergency() {
+async function selectEmergency() {
   const emergency = emergencies.value.find(
     (item) => String(item.id) === selectedEmergencyId.value
   )
 
   selectedEmergency.value = emergency || null
-
   lots.value = emergency?.lotes ? [...emergency.lotes] : []
-
+  requiereDecisionAlternativa.value = false
   resetNewLot()
+  feedback.value = { type: '', message: '' }
 
-  feedback.value = {
-    type: '',
-    message: '',
+  if (emergency && (emergency.estado === 'EVALUANDO' || emergency.estado === 'CONVOCATORIA_ABIERTA')) {
+    try {
+      const statusAlt = await getEstadoCaminoAlternativo(emergency.id)
+      requiereDecisionAlternativa.value = Boolean(statusAlt.requiereDecisionAlternativa)
+    } catch {
+      requiereDecisionAlternativa.value = false
+    }
+  }
+}
+
+async function takeAlternativeDecision(decision) {
+  if (!selectedEmergency.value) return
+
+  isSendingDecision.value = true
+  feedback.value = { type: '', message: '' }
+
+  try {
+    const updatedEmergency = await enviarDecisionCoordinador(
+      selectedEmergency.value.id,
+      decision
+    )
+
+    selectedEmergency.value = updatedEmergency
+    lots.value = updatedEmergency.lotes ? [...updatedEmergency.lotes] : []
+    requiereDecisionAlternativa.value = false
+
+    const idx = emergencies.value.findIndex((item) => item.id === updatedEmergency.id)
+    if (idx !== -1) {
+      emergencies.value[idx] = updatedEmergency
+    }
+
+    const mensajes = {
+      reabrir: 'Convocatoria lista para reapertura. Confirmá la publicación para iniciar una nueva ventana de ofertas.',
+      reformular: 'La emergencia volvió a etapa de planificación. Modificá o agregá lotes y volvé a generar la convocatoria.',
+      continuar: 'Se aprobó continuar con cobertura parcial. El caso avanzó a validación en Sistema Nacional y adjudicación municipal.'
+    }
+
+    feedback.value = {
+      type: 'success',
+      message: mensajes[decision] || 'Decisión registrada correctamente.'
+    }
+  } catch (error) {
+    feedback.value = {
+      type: 'error',
+      message: error.message || 'No se pudo registrar la decisión en Bonita BPM.'
+    }
+  } finally {
+    isSendingDecision.value = false
   }
 }
 
@@ -420,26 +536,10 @@ async function generateLots() {
       unidadMedida: lot.unidadMedida,
     }))
 
-    const response = await fetch(
-      `${apiBaseUrl}/emergencias/${selectedEmergency.value.id}/lotes`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`,
-        },
-        body: JSON.stringify(payload),
-      }
+    const createdLots = await generarLotesApi(
+      selectedEmergency.value.id,
+      payload
     )
-
-    if (!response.ok) {
-      const errorText = await response.text()
-      throw new Error(
-        errorText || 'No se pudieron generar los lotes.'
-      )
-    }
-
-    const createdLots = await response.json()
 
     lots.value = createdLots
 
@@ -468,10 +568,7 @@ async function generateLots() {
   } catch (error) {
     feedback.value = {
       type: 'error',
-      message:
-        error instanceof TypeError
-          ? 'No se pudo conectar con el sistema. Verificá que el backend esté funcionando.'
-          : error.message,
+      message: error.message || 'No se pudieron generar los lotes.',
     }
   } finally {
     isSubmitting.value = false
@@ -490,22 +587,9 @@ async function publishCall() {
   }
 
   try {
-    const response = await fetch(
-      `${apiBaseUrl}/emergencias/${selectedEmergency.value.id}/publicar-convocatoria`,
-      {
-        method: 'POST',
-      }
+    const updatedEmergency = await publicarConvocatoria(
+      selectedEmergency.value.id
     )
-
-    if (!response.ok) {
-      const errorText = await response.text()
-
-      throw new Error(
-        errorText || 'No se pudo publicar la convocatoria.'
-      )
-    }
-
-    const updatedEmergency = await response.json()
 
     selectedEmergency.value = updatedEmergency
     lots.value = updatedEmergency.lotes || []
@@ -525,10 +609,7 @@ async function publishCall() {
   } catch (error) {
     feedback.value = {
       type: 'error',
-      message:
-        error instanceof TypeError
-          ? 'No se pudo conectar con el sistema. Verificá que el backend esté funcionando.'
-          : error.message,
+      message: error.message || 'No se pudo publicar la convocatoria.',
     }
   } finally {
     isPublishing.value = false
@@ -556,6 +637,100 @@ onMounted(loadEmergencies)
 </script>
 
 <style scoped>
+.alternative-card {
+  margin-bottom: 18px;
+  padding: 30px;
+  background: #fffefa;
+  border-left: 4px solid #aa6252;
+  box-shadow: 0 12px 36px #23352b12;
+}
+
+.alternative-intro {
+  margin: 0 0 18px;
+  color: #5c6b63;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.alternative-summary {
+  margin-bottom: 22px;
+  padding: 14px 16px;
+  background: #f4f6f3;
+  border: 1px solid #e2e8e2;
+  display: grid;
+  gap: 8px;
+}
+
+.alt-lot-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #34443c;
+}
+
+.decision-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.decision-btn {
+  padding: 14px 16px;
+  border: 1px solid #d4ddd5;
+  border-radius: 3px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.decision-btn strong {
+  font-size: 12px;
+  color: #173b32;
+}
+
+.decision-btn span {
+  font-size: 11px;
+  color: #6d7b73;
+  line-height: 1.4;
+}
+
+.decision-btn:hover:not(:disabled) {
+  border-color: #173b32;
+  background: #f4f7f4;
+}
+
+.btn-continuar {
+  background: #173b32;
+  border-color: #173b32;
+}
+
+.btn-continuar strong {
+  color: #fffefa;
+}
+
+.btn-continuar span {
+  color: #c8d6cf;
+}
+
+.btn-continuar:hover:not(:disabled) {
+  background: #245145;
+}
+
+.decision-btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+@media (max-width: 720px) {
+  .decision-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
 .topbar {
   height: 68px;
   padding: 0 max(28px, calc((100vw - 1120px) / 2));
@@ -992,5 +1167,16 @@ h2 {
   .lot-item {
     align-items: flex-start;
   }
+}
+
+.inline-qty-input {
+  width: 78px;
+  margin: 0 4px;
+  padding: 3px 6px;
+  border: 1px solid #cdd6ce;
+  border-radius: 2px;
+  font: inherit;
+  font-size: 11px;
+  color: #1b2b26;
 }
 </style>

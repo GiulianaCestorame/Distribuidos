@@ -55,6 +55,36 @@ public class BonitaService {
     }
 
 
+    public void actualizarVariableYCompletarTarea(
+            String username,
+            String password,
+            String caseId,
+            String nombreVariable,
+            String valor,
+            String taskName
+    ) throws Exception {
+        if (caseId == null || caseId.isBlank()) {
+            log.warn("No se puede actualizar la variable '{}' ni avanzar la tarea '{}': caseId vacío.",
+                    nombreVariable, taskName);
+            return;
+        }
+
+        HttpHeaders auth = null;
+        try {
+            log.info("Autenticando en Bonita como '{}' para finalizar el caso {}", username, caseId);
+            auth = login(username, password);
+            actualizarVariableProceso(auth, caseId, nombreVariable, valor, "java.lang.String");
+            completarTarea(auth, caseId, taskName, username);
+            log.info("Variable '{}' actualizada y tarea '{}' completada en el caso {}.",
+                    nombreVariable, taskName, caseId);
+        } finally {
+            if (auth != null) {
+                logout(auth);
+            }
+        }
+    }
+
+
     public void completarTareaCoordinador(String caseId, String taskName) throws Exception {
         if (caseId == null || caseId.trim().isEmpty()) {
             log.warn("No se puede avanzar la tarea '{}' en Bonita porque el caseId es nulo.", taskName);
@@ -70,6 +100,32 @@ public class BonitaService {
         } finally {
             if (auth != null) {
                 logout(auth);
+            }
+        }
+    }
+
+    public void finalizarActividadOferta(String caseId, String recursosJson) throws Exception {
+        HttpHeaders authHeaders = null;
+        try {
+            authHeaders = login("carlos.ong", "1234");
+
+            actualizarVariableProceso(
+                    authHeaders,
+                    caseId,
+                    "recursosALiberarJson",
+                    recursosJson,
+                    "java.lang.String"
+            );
+
+            completarTarea(
+                    authHeaders,
+                    caseId,
+                    "Marcar Actividades como Finalizadas",
+                    "carlos.ong"
+            );
+        } finally {
+            if (authHeaders != null) {
+                logout(authHeaders);
             }
         }
     }
@@ -132,14 +188,29 @@ public class BonitaService {
         for (int i = 0; i < 5; i++) {
             ResponseEntity<String> res = rest.exchange(url, HttpMethod.GET, new HttpEntity<>(auth), String.class);
             JsonNode root = json.readTree(res.getBody());
-            if (!root.isEmpty()) {
-                JsonNode task = root.get(0);
-                String state = task.get("state").asText();
 
-                if ("ready".equalsIgnoreCase(state)) {
+            JsonNode primeraDisponible = null;
+            for (JsonNode task : root) {
+                if (!"ready".equalsIgnoreCase(task.get("state").asText())) {
+                    continue;
+                }
+
+                if (primeraDisponible == null) {
+                    primeraDisponible = task;
+                }
+
+                String nombre = task.hasNonNull("name") ? task.get("name").asText() : "";
+                if (taskName != null
+                        && !taskName.isBlank()
+                        && nombre.equalsIgnoreCase(taskName)) {
                     return task.get("id").asText();
                 }
             }
+
+            if (primeraDisponible != null) {
+                return primeraDisponible.get("id").asText();
+            }
+
             Thread.sleep(800);
         }
         throw new Exception("Tarea no encontrada");
