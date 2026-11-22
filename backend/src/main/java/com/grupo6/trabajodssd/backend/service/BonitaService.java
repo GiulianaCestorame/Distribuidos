@@ -104,10 +104,10 @@ public class BonitaService {
         }
     }
 
-    public void finalizarActividadOferta(String caseId, String recursosJson) throws Exception {
+    public void finalizarActividadOferta(String caseId, String recursosJson, String username, String password) throws Exception {
         HttpHeaders authHeaders = null;
         try {
-            authHeaders = login("carlos.ong", "1234");
+            authHeaders = login(username, password);
 
             actualizarVariableProceso(
                     authHeaders,
@@ -121,7 +121,7 @@ public class BonitaService {
                     authHeaders,
                     caseId,
                     "Marcar Actividades como Finalizadas",
-                    "carlos.ong"
+                    username
             );
         } finally {
             if (authHeaders != null) {
