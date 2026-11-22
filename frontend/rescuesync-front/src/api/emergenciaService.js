@@ -34,8 +34,6 @@ export async function publicarConvocatoria(emergenciaId) {
 		`/emergencias/${emergenciaId}/publicar-convocatoria`
 	)
 
-
-
 	return response.data
 }
 
@@ -57,10 +55,13 @@ export async function enviarDecisionCoordinador(emergenciaId, decision) {
 //              nivelHabilitacion, tipoLote }]   (tipoLote: 'PRINCIPAL' | 'APOYO')
 //   POST /emergencias/{id}/adjudicar   body: { ofertaIds: [1, 2, 3] }
 //        -> EmergenciaDetalleDto actualizado (estado ADJUDICADA)
-export async function getOfertasValidadas() {
-	const response = await api.get('/ofertas/validadas')
-	return response.data
-}
+export const getOfertasValidadas = async (emergenciaId) => {
+  const url = emergenciaId
+    ? `/emergencias/${emergenciaId}/ofertas-validadas`
+    : '/ofertas/validadas';
+  const response = await api.get(url);
+  return response.data;
+};
 
 export async function adjudicarOfertas(emergenciaId, ofertaIds) {
 	const response = await api.post(`/emergencias/${emergenciaId}/adjudicar`, { ofertaIds })

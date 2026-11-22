@@ -19,24 +19,6 @@ const baseUrl = import.meta.env.BASE_URL
 const routes = [
   { path: '/', name: 'login', component: Login },
   {
-    path: '/municipalidad',
-    name: 'panel-municipio',
-    component: PanelPrincipalMunicipio,
-    meta: { requiresAuth: true, rolesPermitidos: ['OPERADOR_MUNICIPAL'] }
-  },
-  {
-    path: '/municipalidad/emergencias/nueva',
-    name: 'alta-emergencia',
-    component: AltaEmergenciaView,
-    meta: { requiresAuth: true, rolesPermitidos: ['OPERADOR_MUNICIPAL'] }
-  },
-  {
-    path: '/municipalidad/adjudicacion',
-    name: 'adjudicacion-ofertas',
-    component: AdjudicacionOfertasView,
-    meta: { requiresAuth: true, rolesPermitidos: ['OPERADOR_MUNICIPAL'] }
-  },
-  {
     path: '/centro-coordinador/lotes',
     name: 'publicacion-lotes',
     component: PublicacionLotesView,
