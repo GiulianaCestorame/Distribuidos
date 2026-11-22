@@ -1,5 +1,6 @@
 package com.grupo6.trabajodssd.backend.dto;
 
+import com.grupo6.trabajodssd.backend.models.enums.EstadoEmergencia;
 import com.grupo6.trabajodssd.backend.models.enums.OfertaEstado;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -34,4 +35,11 @@ public class OfertaResponseDto {
     private String nivelRiesgo;
     private Boolean habilitada;
     private String observacionesValidacion;
+    private String tipoLote;
+    private String nivelHabilitacion;
+    private String loteNombre;
+    private String unidadMedida;
+    private Long emergenciaId;
+    private String zonaAfectada;
+    private EstadoEmergencia emergenciaEstado;
 }

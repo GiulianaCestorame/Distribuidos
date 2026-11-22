@@ -293,9 +293,25 @@ public class EmergenciaService {
                 ? oferta.getParticipantes().stream().map(this::mapearParticipanteADto).collect(Collectors.toList())
                 : List.of();
 
+        String tipoLote = null;
+        String nivelHabilitacion = null;
+        if (oferta.getNivelCompetencia() != null) {
+            tipoLote = oferta.getNivelCompetencia() == 1 ? "PRINCIPAL" : "APOYO";
+            nivelHabilitacion = "Nivel " + oferta.getNivelCompetencia()
+                    + (oferta.getNivelRiesgo() != null ? " · Riesgo " + oferta.getNivelRiesgo() : "");
+        }
+
+        Lote lote = oferta.getLote();
+        Emergencia emergencia = lote != null ? lote.getEmergencia() : null;
+
         return OfertaResponseDto.builder()
                 .id(oferta.getId())
-                .loteId(oferta.getLote().getId())
+                .loteId(lote != null ? lote.getId() : null)
+                .loteNombre(lote != null ? lote.getNombre() : null)
+                .unidadMedida(lote != null ? lote.getUnidadMedida() : null)
+                .emergenciaId(emergencia != null ? emergencia.getId() : null)
+                .zonaAfectada(emergencia != null ? emergencia.getZonaAfectada() : null)
+                .emergenciaEstado(emergencia != null ? emergencia.getEstado() : null)
                 .ongUsuario(oferta.getOngUsuario())
                 .ongNombre(ongNombre)
                 .recursoOfrecido(oferta.getRecursoOfrecido())
@@ -312,6 +328,8 @@ public class EmergenciaService {
                 .nivelRiesgo(oferta.getNivelRiesgo())
                 .habilitada(oferta.getHabilitada())
                 .observacionesValidacion(oferta.getObservacionesValidacion())
+                .tipoLote(tipoLote)
+                .nivelHabilitacion(nivelHabilitacion)
                 .build();
     }
 
@@ -396,4 +414,80 @@ public class EmergenciaService {
         log.info("Emergencia ID {} finalizada manualmente.", emergenciaId);
         return emergenciaRepository.save(emergencia);
     }
+
+    @Transactional(readOnly = true)
+    public List<OfertaResponseDto> obtenerOfertasValidadasPorEmergencia(Long emergenciaId) {
+        Emergencia emergencia = emergenciaRepository.findById(emergenciaId)
+                .orElseThrow(() -> new IllegalArgumentException("Emergencia no encontrada con ID: " + emergenciaId));
+
+        List<OfertaResponseDto> resultado = new ArrayList<>();
+        if (emergencia.getLotes() != null) {
+            for (Lote lote : emergencia.getLotes()) {
+                for (Oferta oferta : ofertaRepository.findByLoteIdAndHabilitadaTrue(lote.getId())) {
+                    resultado.add(mapearOfertaADto(oferta));
+                }
+            }
+        }
+        return resultado;
+    }
+
+    @Transactional
+    public EmergenciaDetalleDto adjudicarOfertas(Long emergenciaId, List<Long> ofertaIds, String authHeader) {
+        if (ofertaIds == null || ofertaIds.isEmpty()) {
+            throw new IllegalArgumentException("Debés seleccionar al menos una oferta para adjudicar.");
+        }
+
+        Emergencia emergencia = emergenciaRepository.findById(emergenciaId)
+                .orElseThrow(() -> new IllegalArgumentException("Emergencia no encontrada con ID: " + emergenciaId));
+
+        if (emergencia.getEstado() == EstadoEmergencia.FINALIZADA) {
+            throw new IllegalStateException("No se pueden adjudicar ofertas porque la emergencia ya está finalizada.");
+        }
+
+        List<Oferta> ofertasEmergencia = new ArrayList<>();
+        if (emergencia.getLotes() != null) {
+            for (Lote lote : emergencia.getLotes()) {
+                ofertasEmergencia.addAll(ofertaRepository.findByLoteId(lote.getId()));
+            }
+        }
+
+        List<Oferta> seleccionadas = ofertasEmergencia.stream()
+                .filter(o -> ofertaIds.contains(o.getId()))
+                .toList();
+
+        if (seleccionadas.isEmpty()) {
+            throw new IllegalArgumentException("Ninguna de las ofertas seleccionadas pertenece a la emergencia #" + emergenciaId);
+        }
+
+        for (Oferta oferta : seleccionadas) {
+            if (Boolean.FALSE.equals(oferta.getHabilitada())) {
+                throw new IllegalStateException("La oferta #" + oferta.getId() + " no está habilitada para adjudicación.");
+            }
+            oferta.setEstado(OfertaEstado.ADJUDICADA);
+            ofertaRepository.save(oferta);
+        }
+
+        emergencia.setEstado(EstadoEmergencia.ADJUDICADA);
+        emergenciaRepository.save(emergencia);
+
+        if (emergencia.getCaseId() != null && !emergencia.getCaseId().isBlank()) {
+            HttpHeaders auth = null;
+            try {
+                String[] creds = extraerCredencialesBonita(authHeader);
+                auth = bonitaService.login(creds[0], creds[1]);
+                bonitaService.completarTarea(auth, emergencia.getCaseId(), "Adjudicación y notificación", creds[0]);
+            } catch (Exception e) {
+                log.warn("No se pudo avanzar la tarea de adjudicación en Bonita (caseId {}): {}",
+                        emergencia.getCaseId(), e.getMessage());
+            } finally {
+                if (auth != null) {
+                    bonitaService.logout(auth);
+                }
+            }
+        }
+
+        log.info("Emergencia ID {} adjudicada con {} oferta(s).", emergenciaId, seleccionadas.size());
+        return obtenerPorId(emergenciaId);
+    }
+
 }

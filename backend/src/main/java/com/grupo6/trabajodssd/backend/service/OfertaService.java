@@ -122,6 +122,16 @@ public class OfertaService {
     }
 
     @Transactional(readOnly = true)
+    public List<OfertaResponseDto> obtenerMisOfertasAdjudicadas(String ongUsuario) {
+        return ofertaRepository.findOfertasInvolucradas(ongUsuario).stream()
+                .filter(o -> o.getEstado() == OfertaEstado.ADJUDICADA
+                        || o.getEstado() == OfertaEstado.EN_EJECUCION
+                        || o.getEstado() == OfertaEstado.FINALIZADA)
+                .map(emergenciaService::mapearOfertaADto)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
     public List<OfertaResponseDto> obtenerOfertasValidadas() {
         return ofertaRepository.findByHabilitadaTrue().stream()
                 .map(emergenciaService::mapearOfertaADto)
@@ -296,9 +306,12 @@ public class OfertaService {
         Oferta oferta = ofertaRepository.findById(ofertaId)
                 .orElseThrow(() -> new IllegalArgumentException("Oferta no encontrada con ID: " + ofertaId));
 
-        if (authHeader != null && !authHeader.isBlank()) {
-            String token = authHeader.replace("Bearer ", "");
-            String username = jwtUtil.extractUsername(token);
+        String username = null;
+        String password = null;
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            String token = authHeader.substring(7);
+            username = jwtUtil.extractUsername(token);
+            password = jwtUtil.extractPassword(token);
             validarTitular(oferta, username);
         }
 
@@ -317,11 +330,16 @@ public class OfertaService {
         if (emergencia.getCaseId() != null && !emergencia.getCaseId().isBlank()) {
             try {
                 String recursosJson = objectMapper.writeValueAsString(recursosALiberar);
-                bonitaService.finalizarActividadOferta(emergencia.getCaseId(), recursosJson);
+                bonitaService.finalizarActividadOferta(
+                        emergencia.getCaseId(),
+                        recursosJson,
+                        username,
+                        password
+                );
                 notificadoBonita = true;
             } catch (Exception e) {
-                log.warn("La tarea de finalización en Bonita no estaba pendiente o ya fue completada (caseId {}): {}",
-                        emergencia.getCaseId(), e.getMessage());
+                log.warn("No se pudo completar la tarea de finalización en Bonita (caseId {}): {}",
+                        emergencia.getCaseId(), e.getMessage(), e);
             }
         }
 
@@ -335,7 +353,7 @@ public class OfertaService {
 
         String mensaje = emergenciaCerrada
                 ? "Actividad finalizada. Todas las actividades de la emergencia #" + emergencia.getId()
-                    + " concluyeron: la emergencia pasó a estado FINALIZADA."
+                + " concluyeron: la emergencia pasó a estado FINALIZADA."
                 : "Actividad marcada como finalizada y recursos procesados correctamente.";
 
         log.info("Oferta ID {} finalizada. Emergencia ID {} estado actual: {}",
@@ -352,7 +370,6 @@ public class OfertaService {
                 mensaje
         );
     }
-
         private List< Map<String, Object> > construirListaRecursosALiberar(Oferta oferta) {
         List< Map<String, Object> > items = new ArrayList<>();
 

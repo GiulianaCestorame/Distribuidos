@@ -342,6 +342,74 @@
         </div>
       </section>
 
+      <section
+        v-if="selectedEmergency && (selectedEmergency.estado === 'ADJUDICADA' || selectedEmergency.estado === 'FINALIZADA')"
+        class="content-card execution-card"
+      >
+        <div class="section-heading">
+          <div>
+            <p class="section-eyebrow">04 · Ejecución y Cierre</p>
+            <h2>Monitoreo de actividades adjudicadas</h2>
+          </div>
+          <span
+            class="state-badge"
+            :class="stateClass(selectedEmergency.estado)"
+          >
+            {{ formatState(selectedEmergency.estado) }}
+          </span>
+        </div>
+
+        <p v-if="ofertasAdjudicadas.length === 0" class="empty-state compact">
+          <strong>No hay ofertas adjudicadas registradas en esta emergencia.</strong>
+          <p>Podés cerrar operativamente la emergencia si ya no quedan acciones pendientes.</p>
+        </p>
+
+        <div v-else class="lots-list">
+          <div
+            v-for="item in ofertasAdjudicadas"
+            :key="item.id"
+            class="lot-item"
+          >
+            <div class="lot-info">
+              <strong>{{ item.ongNombre }} — {{ item.recursoOfrecido }}</strong>
+              <span>
+                Lote: {{ item.loteNombre }} · Aporte: {{ item.cantidadOfrecida }} {{ item.unidadMedida }}
+              </span>
+            </div>
+
+            <span
+              class="state-badge"
+              :class="item.estado === 'FINALIZADA' ? 'state-finalizada' : 'state-convocatoria_abierta'"
+            >
+              {{ item.estado === 'FINALIZADA' ? 'Finalizada' : 'En ejecución' }}
+            </span>
+          </div>
+        </div>
+
+        <div
+          v-if="selectedEmergency.estado === 'ADJUDICADA'"
+          class="action-row"
+        >
+          <button
+            type="button"
+            class="primary-button"
+            :disabled="isClosingEmergency || hayOfertasPendientes"
+            :title="hayOfertasPendientes ? 'Esperando que todas las ONGs marquen sus actividades como finalizadas' : ''"
+            @click="closeEmergency"
+          >
+            {{ isClosingEmergency ? 'Cerrando emergencia...' : 'Cerrar emergencia' }}
+          </button>
+        </div>
+
+        <p
+          v-if="selectedEmergency.estado === 'ADJUDICADA' && hayOfertasPendientes"
+          class="lot-covered"
+          style="margin-top: 10px; text-align: right;"
+        >
+          El cierre se habilitará cuando todas las ONGs marquen sus actividades como finalizadas.
+        </p>
+      </section>
+
       <div
         v-if="feedback.message"
         class="feedback"
@@ -354,14 +422,16 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { getEstadoCaminoAlternativo, enviarDecisionCoordinador } from '@/api/emergenciaService.js'
 import {
   generarLotes as generarLotesApi,
   getEmergencias,
   publicarConvocatoria,
+  finalizarEmergencia,
 } from '@/api/emergenciaService.js'
+
 
 const router = useRouter()
 
@@ -375,6 +445,25 @@ const isSendingDecision = ref(false)
 const isLoadingEmergencies = ref(false)
 const isSubmitting = ref(false)
 const isPublishing = ref(false)
+
+const isClosingEmergency = ref(false)
+
+const ofertasAdjudicadas = computed(() => {
+  if (!selectedEmergency.value?.lotes) return []
+  return selectedEmergency.value.lotes.flatMap((lote) =>
+    (lote.ofertas || [])
+      .filter((o) => ['ADJUDICADA', 'EN_EJECUCION', 'FINALIZADA'].includes(o.estado))
+      .map((o) => ({
+        ...o,
+        loteNombre: lote.nombre,
+        unidadMedida: lote.unidadMedida,
+      }))
+  )
+})
+
+const hayOfertasPendientes = computed(() =>
+  ofertasAdjudicadas.value.some((o) => o.estado !== 'FINALIZADA')
+)
 
 const feedback = ref({
   type: '',
@@ -613,6 +702,42 @@ async function publishCall() {
     }
   } finally {
     isPublishing.value = false
+  }
+}
+
+async function closeEmergency() {
+  if (!selectedEmergency.value) return
+
+  isClosingEmergency.value = true
+  feedback.value = { type: '', message: '' }
+
+  try {
+    const res = await finalizarEmergencia(selectedEmergency.value.id)
+
+    selectedEmergency.value = {
+      ...selectedEmergency.value,
+      estado: res.estado || 'FINALIZADA',
+    }
+
+    const idx = emergencies.value.findIndex((item) => item.id === selectedEmergency.value.id)
+    if (idx !== -1) {
+      emergencies.value[idx] = {
+        ...emergencies.value[idx],
+        estado: res.estado || 'FINALIZADA',
+      }
+    }
+
+    feedback.value = {
+      type: 'success',
+      message: res.mensaje || 'Emergencia marcada como FINALIZADA correctamente.',
+    }
+  } catch (error) {
+    feedback.value = {
+      type: 'error',
+      message: error.message || 'No se pudo cerrar la emergencia.',
+    }
+  } finally {
+    isClosingEmergency.value = false
   }
 }
 
