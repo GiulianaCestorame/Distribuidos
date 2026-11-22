@@ -339,6 +339,11 @@ public class EmergenciaService {
             return emergencia != null && emergencia.getEstado() == EstadoEmergencia.FINALIZADA;
         }
 
+        // Exigir que la emergencia haya sido adjudicada previamente
+        if (emergencia.getEstado() != EstadoEmergencia.ADJUDICADA) {
+            return false;
+        }
+
         List<Oferta> ofertasEmergencia = new ArrayList<>();
         if (emergencia.getLotes() != null) {
             for (Lote lote : emergencia.getLotes()) {
@@ -363,14 +368,6 @@ public class EmergenciaService {
                         || o.getEstado() == OfertaEstado.EN_EJECUCION);
 
         if (hayEnEjecucionOAdjudicadas) {
-            return false;
-        }
-
-        // Si la emergencia aún no pasó por estado ADJUDICADA, exigimos que tampoco queden ofertas REGISTRADA sin finalizar
-        boolean hayRegistradasPendientes = ofertasEmergencia.stream()
-                .anyMatch(o -> o.getEstado() == OfertaEstado.REGISTRADA);
-
-        if (emergencia.getEstado() != EstadoEmergencia.ADJUDICADA && hayRegistradasPendientes) {
             return false;
         }
 
@@ -440,8 +437,11 @@ public class EmergenciaService {
         Emergencia emergencia = emergenciaRepository.findById(emergenciaId)
                 .orElseThrow(() -> new IllegalArgumentException("Emergencia no encontrada con ID: " + emergenciaId));
 
-        if (emergencia.getEstado() == EstadoEmergencia.FINALIZADA) {
-            throw new IllegalStateException("No se pueden adjudicar ofertas porque la emergencia ya está finalizada.");
+        if (emergencia.getEstado() != EstadoEmergencia.EVALUANDO) {
+            throw new IllegalStateException(
+                    "Solo se pueden adjudicar ofertas cuando la emergencia está en estado EVALUANDO (estado actual: "
+                            + emergencia.getEstado() + ")."
+            );
         }
 
         List<Oferta> ofertasEmergencia = new ArrayList<>();
@@ -475,10 +475,17 @@ public class EmergenciaService {
             try {
                 String[] creds = extraerCredencialesBonita(authHeader);
                 auth = bonitaService.login(creds[0], creds[1]);
-                bonitaService.completarTarea(auth, emergencia.getCaseId(), "Adjudicación y notificación", creds[0]);
+                bonitaService.completarTarea(
+                        auth,
+                        emergencia.getCaseId(),
+                        "5. Adjudicar Ofertas Validadas",
+                        creds[0]
+                );
             } catch (Exception e) {
-                log.warn("No se pudo avanzar la tarea de adjudicación en Bonita (caseId {}): {}",
-                        emergencia.getCaseId(), e.getMessage());
+                throw new IllegalStateException(
+                        "Error al completar la tarea '5. Adjudicar Ofertas Validadas' en Bonita (caseId "
+                                + emergencia.getCaseId() + "): " + e.getMessage(), e
+                );
             } finally {
                 if (auth != null) {
                     bonitaService.logout(auth);
@@ -489,5 +496,4 @@ public class EmergenciaService {
         log.info("Emergencia ID {} adjudicada con {} oferta(s).", emergenciaId, seleccionadas.size());
         return obtenerPorId(emergenciaId);
     }
-
 }

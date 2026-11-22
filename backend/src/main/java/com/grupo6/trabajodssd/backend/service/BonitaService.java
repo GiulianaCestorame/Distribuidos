@@ -2,6 +2,7 @@ package com.grupo6.trabajodssd.backend.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
@@ -49,11 +50,17 @@ public class BonitaService {
     public void actualizarVariableProceso(HttpHeaders auth, String caseId, String nombreVariable, String valor, String tipoJava) {
         String url = BONITA_URL + "/API/bpm/caseVariable/" + caseId + "/" + nombreVariable;
 
-        String body = "{\"type\":\"" + tipoJava + "\", \"value\":\"" + valor + "\"}";
+        try {
+            ObjectNode payload = json.createObjectNode();
+            payload.put("type", tipoJava);
+            payload.put("value", valor != null ? valor : "[]");
+            String body = json.writeValueAsString(payload);
 
-        rest.exchange(url, HttpMethod.PUT, new HttpEntity<>(body, auth), String.class);
+            rest.exchange(url, HttpMethod.PUT, new HttpEntity<>(body, auth), String.class);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new RuntimeException("Error serializando variable para Bonita: " + nombreVariable, e);
+        }
     }
-
 
     public void actualizarVariableYCompletarTarea(
             String username,
@@ -185,6 +192,8 @@ public class BonitaService {
 
     private String buscarIdTarea(HttpHeaders auth, String caseId, String taskName) throws Exception {
         String url = BONITA_URL + "/API/bpm/humanTask?f=caseId=" + caseId;
+        String ultimaTareaEncontrada = "ninguna";
+
         for (int i = 0; i < 5; i++) {
             ResponseEntity<String> res = rest.exchange(url, HttpMethod.GET, new HttpEntity<>(auth), String.class);
             JsonNode root = json.readTree(res.getBody());
@@ -200,6 +209,8 @@ public class BonitaService {
                 }
 
                 String nombre = task.hasNonNull("name") ? task.get("name").asText() : "";
+                ultimaTareaEncontrada = nombre;
+
                 if (taskName != null
                         && !taskName.isBlank()
                         && nombre.equalsIgnoreCase(taskName)) {
@@ -207,13 +218,14 @@ public class BonitaService {
                 }
             }
 
-            if (primeraDisponible != null) {
+            if ((taskName == null || taskName.isBlank()) && primeraDisponible != null) {
                 return primeraDisponible.get("id").asText();
             }
 
             Thread.sleep(800);
         }
-        throw new Exception("Tarea no encontrada");
+        throw new Exception("Tarea '" + taskName + "' no encontrada en caso " + caseId
+                + ". Tarea activa actual en Bonita: " + ultimaTareaEncontrada);
     }
 
     private String buscarIdUsuario(HttpHeaders auth, String username) throws Exception {

@@ -319,6 +319,13 @@ public class OfertaService {
             throw new IllegalStateException("La oferta ya se encuentra finalizada.");
         }
 
+        if (oferta.getEstado() != OfertaEstado.ADJUDICADA && oferta.getEstado() != OfertaEstado.EN_EJECUCION) {
+            throw new IllegalStateException(
+                    "Solo se pueden finalizar ofertas que hayan sido adjudicadas por el municipio (estado actual: "
+                            + oferta.getEstado() + ")."
+            );
+        }
+
         oferta.setEstado(OfertaEstado.FINALIZADA);
         oferta.setFechaFinalizacion(LocalDateTime.now());
         ofertaRepository.save(oferta);
@@ -326,7 +333,6 @@ public class OfertaService {
         var recursosALiberar = construirListaRecursosALiberar(oferta);
         Emergencia emergencia = oferta.getLote().getEmergencia();
 
-        boolean notificadoBonita = false;
         if (emergencia.getCaseId() != null && !emergencia.getCaseId().isBlank()) {
             try {
                 String recursosJson = objectMapper.writeValueAsString(recursosALiberar);
@@ -336,17 +342,12 @@ public class OfertaService {
                         username,
                         password
                 );
-                notificadoBonita = true;
             } catch (Exception e) {
-                log.warn("No se pudo completar la tarea de finalización en Bonita (caseId {}): {}",
-                        emergencia.getCaseId(), e.getMessage(), e);
+                throw new IllegalStateException(
+                        "No se pudo completar la tarea de finalización en Bonita (caseId "
+                                + emergencia.getCaseId() + "): " + e.getMessage(), e
+                );
             }
-        }
-
-        // Si Bonita ya había completado esa tarea en una oferta anterior de la misma emergencia,
-        // liberamos directamente en API Cloud para garantizar consistencia de stock.
-        if (!notificadoBonita && !recursosALiberar.isEmpty()) {
-            inventarioNacionalService.liberarRecursos(recursosALiberar);
         }
 
         boolean emergenciaCerrada = emergenciaService.evaluarYCerrarEmergenciaSiCorresponde(emergencia);
@@ -370,6 +371,7 @@ public class OfertaService {
                 mensaje
         );
     }
+    
         private List< Map<String, Object> > construirListaRecursosALiberar(Oferta oferta) {
         List< Map<String, Object> > items = new ArrayList<>();
 
