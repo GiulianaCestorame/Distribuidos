@@ -20,10 +20,18 @@ const actions = [
 		tone: 'amber',
 	},
 	{
+		to: '/municipalidad/adjudicacion',
+		eyebrow: 'Decisión municipal',
+		title: 'Evaluar y adjudicar ofertas',
+		description: 'Seleccioná las ofertas validadas por lote y confirmá la adjudicación de la emergencia.',
+		icon: '★',
+		tone: 'blue',
+	},
+	{
 		to: '/municipalidad/ofertas',
-		eyebrow: 'Evaluación y seguimiento',
+		eyebrow: 'Consulta y filtros',
 		title: 'Ofertas validadas',
-		description: 'Consultá las ofertas habilitadas con su nivel de competencia y perfil de riesgo.',
+		description: 'Consultá el detalle completo de competencia y riesgo de todas las ofertas habilitadas.',
 		icon: '✓',
 		tone: 'green',
 	},
@@ -40,6 +48,10 @@ const cantidadActivas = computed(() =>
 	emergencias.value.filter(
 		(e) => e.estado !== 'FINALIZADA'
 	).length
+)
+
+const cantidadParaAdjudicar = computed(() =>
+	emergencias.value.filter((e) => e.estado === 'EVALUANDO').length
 )
 
 const cantidadOfertasValidadas = computed(() => ofertasValidadas.value.length)
@@ -117,9 +129,16 @@ onMounted(cargarDatos)
 					<p>Verificá que el backend esté activo y volvé a intentar.</p>
 				</div>
 
-				<div v-else-if="cantidadEmergencias === 0">
-					<strong>No hay emergencias registradas</strong>
-					<p>Podés iniciar una nueva solicitud de asistencia desde el panel.</p>
+				<div v-else-if="cantidadParaAdjudicar > 0">
+					<strong>
+						{{ cantidadParaAdjudicar }}
+						{{ cantidadParaAdjudicar === 1 ? 'emergencia lista para adjudicar' : 'emergencias listas para adjudicar' }}
+					</strong>
+					<p>
+						Hay {{ cantidadOfertasValidadas }}
+						{{ cantidadOfertasValidadas === 1 ? 'oferta validada disponible' : 'ofertas validadas disponibles' }}
+						para selección.
+					</p>
 				</div>
 
 				<div v-else>
@@ -134,8 +153,12 @@ onMounted(cargarDatos)
 					</p>
 				</div>
 
-				<RouterLink to="/municipalidad/emergencias/nueva" class="alert-link">
-					Registrar emergencia <span aria-hidden="true">→</span>
+				<RouterLink
+					:to="cantidadParaAdjudicar > 0 ? '/municipalidad/adjudicacion' : '/municipalidad/emergencias/nueva'"
+					class="alert-link"
+				>
+					{{ cantidadParaAdjudicar > 0 ? 'Ir a adjudicar ofertas' : 'Registrar emergencia' }}
+					<span aria-hidden="true">→</span>
 				</RouterLink>
 			</section>
 
@@ -451,7 +474,7 @@ onMounted(cargarDatos)
 .action-grid {
 	padding-top: 19px;
 	display: grid;
-	grid-template-columns: 1fr 1fr;
+	grid-template-columns: repeat(3, 1fr);
 	gap: 12px;
 }
 

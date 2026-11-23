@@ -22,7 +22,7 @@ const routes = [
     path: '/centro-coordinador/lotes',
     name: 'publicacion-lotes',
     component: PublicacionLotesView,
-    requiresAuth: true, rolesPermitidos: ['CENTRO_COORDINADOR']
+    meta: { requiresAuth: true, rolesPermitidos: ['CENTRO_COORDINADOR'] }
   },
   {
     path: '/ong',
@@ -70,6 +70,12 @@ const routes = [
     path: '/municipalidad/ofertas',
     name: 'ofertas-validadas-municipalidad',
     component: OfertasValidadasView,
+    meta: { requiresAuth: true, rolesPermitidos: ['OPERADOR_MUNICIPAL'] }
+  },
+  {
+    path: '/municipalidad/adjudicacion',
+    name: 'adjudicacion-ofertas-municipalidad',
+    component: AdjudicacionOfertasView,
     meta: { requiresAuth: true, rolesPermitidos: ['OPERADOR_MUNICIPAL'] }
   },
   {
