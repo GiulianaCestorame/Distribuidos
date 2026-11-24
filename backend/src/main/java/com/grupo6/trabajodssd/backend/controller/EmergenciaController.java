@@ -1,6 +1,9 @@
 package com.grupo6.trabajodssd.backend.controller;
 
+import com.grupo6.trabajodssd.backend.dto.AdjudicarOfertasRequestDto;
+import com.grupo6.trabajodssd.backend.dto.DecisionCoordinadorRequestDto;
 import com.grupo6.trabajodssd.backend.dto.EmergenciaDetalleDto;
+import com.grupo6.trabajodssd.backend.dto.OfertaResponseDto;
 import com.grupo6.trabajodssd.backend.jwt.JwtUtil;
 import com.grupo6.trabajodssd.backend.models.Emergencia;
 import com.grupo6.trabajodssd.backend.repositories.EmergenciaRepository;
@@ -30,7 +33,6 @@ public class EmergenciaController {
     public ResponseEntity<?> registrarNuevaEmergencia(@RequestBody Emergencia emergencia, @RequestHeader("Authorization") String authHeader) {
         HttpHeaders authHeaders = null;
         try {
-
             String token = authHeader.replace("Bearer ", "");
             String username = jwtUtil.extractUsername(token);
             String password = jwtUtil.extractPassword(token);
@@ -64,20 +66,17 @@ public class EmergenciaController {
         }
     }
 
-
     @Description("Listar todas las emergencias registradas (para Coordinador y Municipio)")
     @GetMapping
     public ResponseEntity<List<EmergenciaDetalleDto>> listarTodas() {
         return ResponseEntity.ok(emergenciaService.obtenerTodas());
     }
 
-
     @Description("Obtener el detalle de una emergencia por ID")
     @GetMapping("/{id}")
     public ResponseEntity<EmergenciaDetalleDto> obtenerPorId(@PathVariable Long id) {
         return ResponseEntity.ok(emergenciaService.obtenerPorId(id));
     }
-
 
     @Description("Listar emergencias con Convocatoria Abierta (para que las ONGs consulten)")
     @GetMapping("/convocatorias")
@@ -101,7 +100,7 @@ public class EmergenciaController {
     @PostMapping("/{id}/decision-coordinador")
     public ResponseEntity<?> registrarDecisionCoordinador(
             @PathVariable Long id,
-            @RequestBody com.grupo6.trabajodssd.backend.dto.DecisionCoordinadorRequestDto request,
+            @RequestBody DecisionCoordinadorRequestDto request,
             @RequestHeader(value = "Authorization", required = false) String authHeader) {
         try {
             EmergenciaDetalleDto actualizada = emergenciaService.procesarDecisionCoordinador(
@@ -113,6 +112,31 @@ public class EmergenciaController {
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body("Error al procesar la decisión del coordinador en Bonita BPM: " + e.getMessage());
+        }
+    }
+
+    @GetMapping("/{id}/ofertas-validadas")
+    public ResponseEntity<List<OfertaResponseDto>> listarOfertasValidadasPorEmergencia(@PathVariable Long id) {
+        return ResponseEntity.ok(emergenciaService.obtenerOfertasValidadasPorEmergencia(id));
+    }
+
+    @PostMapping("/{id}/adjudicar")
+    public ResponseEntity<?> adjudicarOfertas(
+            @PathVariable Long id,
+            @RequestBody AdjudicarOfertasRequestDto request,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        try {
+            EmergenciaDetalleDto actualizada = emergenciaService.adjudicarOfertas(
+                    id, request.ofertaIds(), authHeader
+            );
+            return ResponseEntity.ok(actualizada);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Error al adjudicar ofertas: " + e.getMessage());
         }
     }
 
@@ -132,4 +156,26 @@ public class EmergenciaController {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
         }
     }
+
+    @GetMapping("/{id}/estado-monitoreo")
+    public ResponseEntity<?> consultarEstadoMonitoreo(
+            @PathVariable Long id,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        return ResponseEntity.ok(emergenciaService.verificarEstadoMonitoreo(id, authHeader));
+    }
+
+    @PostMapping("/{id}/completar-monitoreo")
+    public ResponseEntity<?> completarMonitoreo(
+            @PathVariable Long id,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        try {
+            return ResponseEntity.ok(emergenciaService.completarMonitoreoTerreno(id, authHeader));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Error al completar monitoreo en Bonita BPM: " + e.getMessage());
+        }
+    }
+
 }

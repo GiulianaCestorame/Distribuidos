@@ -629,9 +629,8 @@ public class MonitoringService {
 
     private String inferirRolPorTarea(String nombreTarea, EstadoEmergencia estado) {
         String lower = nombreTarea.toLowerCase();
-        if (lower.contains("registrar")) return "OPERADOR_MUNICIPAL";
-        if (lower.contains("lote") || lower.contains("convocatoria")) return "CENTRO_COORDINADOR";
-        if (lower.contains("adjudic")) return "OPERADOR_MUNICIPAL";
+        if (lower.contains("registrar") || lower.contains("adjudic")) return "OPERADOR_MUNICIPAL";
+        if (lower.contains("lote") || lower.contains("convocatoria") || lower.contains("alternativo")) return "CENTRO_COORDINADOR";
         return inferirRolPorEstadoLocal(estado);
     }
 

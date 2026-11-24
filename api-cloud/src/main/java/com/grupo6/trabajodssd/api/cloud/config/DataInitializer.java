@@ -54,7 +54,7 @@ public class DataInitializer {
 
                 OngNacional carlosONG = ongRepository.save(
                         OngNacional.builder()
-                                .cuit("30-22222222-2")
+                                .cuit("30-32323232-3")
                                 .nombre("Carlos ONG")
                                 .nivelCertificacion("REGIONAL")
                                 .estado(EstadoOng.HABILITADA)

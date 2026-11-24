@@ -122,9 +122,18 @@ onMounted(cargarDatos)
 					</p>
 				</div>
 
-				<div class="summary-pill" v-if="!cargando">
-					<strong>{{ ofertasFiltradas.length }}</strong>
-					<span>{{ ofertasFiltradas.length === 1 ? 'oferta habilitada' : 'ofertas habilitadas' }}</span>
+				<div style="display: flex; align-items: center; gap: 12px;">
+					<div class="summary-pill" v-if="!cargando">
+						<strong>{{ ofertasFiltradas.length }}</strong>
+						<span>{{ ofertasFiltradas.length === 1 ? 'oferta habilitada' : 'ofertas habilitadas' }}</span>
+					</div>
+
+					<RouterLink
+						to="/municipalidad/adjudicacion"
+						style="padding: 10px 16px; background: #173b32; color: #fffefa; text-decoration: none; font-size: 12px; font-weight: 700; border-radius: 3px;"
+					>
+						Seleccionar y adjudicar →
+					</RouterLink>
 				</div>
 			</div>
 

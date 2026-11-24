@@ -115,7 +115,7 @@ onMounted(async () => {
 <template>
 	<main class="ong-dashboard">
 		<header class="topbar">
-			<RouterLink class="brand-lockup" to="/panel-ong">
+			<RouterLink class="brand-lockup" to="/ong">
 				<span class="brand-mark" aria-hidden="true">R</span>
 				<span>RescueSync</span>
 			</RouterLink>

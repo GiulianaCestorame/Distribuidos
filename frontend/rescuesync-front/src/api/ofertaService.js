@@ -64,3 +64,8 @@ export async function responderInvitacion(participanteId, respuesta) {
 	const response = await api.post(`/ofertas/invitaciones/${participanteId}/responder`, payload)
 	return response.data
 }
+
+export async function getMisOfertasAdjudicadas() {
+	const response = await api.get('/ofertas/mias/adjudicadas')
+	return response.data
+}
