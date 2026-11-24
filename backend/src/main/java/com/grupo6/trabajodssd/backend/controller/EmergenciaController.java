@@ -156,4 +156,26 @@ public class EmergenciaController {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
         }
     }
+
+    @GetMapping("/{id}/estado-monitoreo")
+    public ResponseEntity<?> consultarEstadoMonitoreo(
+            @PathVariable Long id,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        return ResponseEntity.ok(emergenciaService.verificarEstadoMonitoreo(id, authHeader));
+    }
+
+    @PostMapping("/{id}/completar-monitoreo")
+    public ResponseEntity<?> completarMonitoreo(
+            @PathVariable Long id,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        try {
+            return ResponseEntity.ok(emergenciaService.completarMonitoreoTerreno(id, authHeader));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Error al completar monitoreo en Bonita BPM: " + e.getMessage());
+        }
+    }
+
 }

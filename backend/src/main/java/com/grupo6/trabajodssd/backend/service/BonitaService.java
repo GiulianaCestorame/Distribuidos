@@ -10,6 +10,7 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @Log4j2
@@ -47,19 +48,15 @@ public class BonitaService {
         }
     }
 
-    public void actualizarVariableProceso(HttpHeaders auth, String caseId, String nombreVariable, String valor, String tipoJava) {
+    public void actualizarVariableProceso(HttpHeaders auth, String caseId, String nombreVariable, String valor, String tipoJava) throws Exception {
         String url = BONITA_URL + "/API/bpm/caseVariable/" + caseId + "/" + nombreVariable;
 
-        try {
-            ObjectNode payload = json.createObjectNode();
-            payload.put("type", tipoJava);
-            payload.put("value", valor != null ? valor : "[]");
-            String body = json.writeValueAsString(payload);
+        String body = json.writeValueAsString(Map.of(
+                "type", tipoJava,
+                "value", valor
+        ));
 
-            rest.exchange(url, HttpMethod.PUT, new HttpEntity<>(body, auth), String.class);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
-            throw new RuntimeException("Error serializando variable para Bonita: " + nombreVariable, e);
-        }
+        rest.exchange(url, HttpMethod.PUT, new HttpEntity<>(body, auth), String.class);
     }
 
     public void actualizarVariableYCompletarTarea(
@@ -111,31 +108,74 @@ public class BonitaService {
         }
     }
 
+    public boolean tieneTareaPendiente(String caseId, String taskName, String username, String password) {
+        if (caseId == null || caseId.isBlank()) return false;
+        HttpHeaders auth = null;
+        try {
+            String u = (username != null && !username.isBlank()) ? username : "john.coord";
+            String p = (password != null && !password.isBlank()) ? password : "1234";
+            auth = login(u, p);
+            buscarIdTareaExacta(auth, caseId, taskName, 1);
+            return true;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (auth != null) logout(auth);
+        }
+    }
+
+    public void completarMonitoreoTerreno(String caseId, String username, String password) throws Exception {
+        HttpHeaders auth = null;
+        try {
+            String u = (username != null && !username.isBlank()) ? username : "john.coord";
+            String p = (password != null && !password.isBlank()) ? password : "1234";
+            auth = login(u, p);
+            completarTarea(auth, caseId, "7. Monitorear Ejecución en Terreno", u);
+            log.info("Tarea '7. Monitorear Ejecución en Terreno' completada en Bonita para caseId {}", caseId);
+        } finally {
+            if (auth != null) logout(auth);
+        }
+    }
+
+    public void finalizarActividadOferta(String caseId, String recursosJson) throws Exception {
+        finalizarActividadOferta(caseId, recursosJson, "carlos.ong", "1234");
+    }
+
     public void finalizarActividadOferta(String caseId, String recursosJson, String username, String password) throws Exception {
         HttpHeaders authHeaders = null;
         try {
-            authHeaders = login(username, password);
+            String userBonita = (username != null && !username.isBlank()) ? username : "carlos.ong";
+            String passBonita = (password != null && !password.isBlank()) ? password : "1234";
 
-            actualizarVariableProceso(
-                    authHeaders,
-                    caseId,
-                    "recursosALiberarJson",
-                    recursosJson,
-                    "java.lang.String"
-            );
+            authHeaders = login(userBonita, passBonita);
+
+            try {
+                actualizarVariableProceso(
+                        authHeaders,
+                        caseId,
+                        "recursosALiberarJson",
+                        recursosJson,
+                        "java.lang.String"
+                );
+            } catch (Exception e) {
+                log.warn("No se pudo actualizar recursosALiberarJson en Bonita (caseId {}): {}", caseId, e.getMessage());
+            }
 
             completarTarea(
                     authHeaders,
                     caseId,
                     "Marcar Actividades como Finalizadas",
-                    username
+                    userBonita
             );
+            log.info("Tarea 'Marcar Actividades como Finalizadas' completada en Bonita para caseId {} por {}", caseId, userBonita);
         } finally {
             if (authHeaders != null) {
                 logout(authHeaders);
             }
         }
     }
+
+
 
     // =========================================================
     // MÉTODOS PRIVADOS
@@ -191,44 +231,50 @@ public class BonitaService {
     }
 
     private String buscarIdTarea(HttpHeaders auth, String caseId, String taskName) throws Exception {
-        String url = BONITA_URL + "/API/bpm/humanTask?f=caseId=" + caseId;
-        String ultimaTareaEncontrada = "ninguna";
+        return buscarIdTareaExacta(auth, caseId, taskName, 5);
+    }
 
-        for (int i = 0; i < 5; i++) {
+    private String buscarIdTareaExacta(HttpHeaders auth, String caseId, String taskName, int intentos) throws Exception {
+        String url = BONITA_URL + "/API/bpm/humanTask?f=rootCaseId=" + caseId;
+        for (int i = 0; i < intentos; i++) {
             ResponseEntity<String> res = rest.exchange(url, HttpMethod.GET, new HttpEntity<>(auth), String.class);
             JsonNode root = json.readTree(res.getBody());
 
-            JsonNode primeraDisponible = null;
             for (JsonNode task : root) {
-                if (!"ready".equalsIgnoreCase(task.get("state").asText())) {
+                if (!"ready".equalsIgnoreCase(task.path("state").asText())) {
                     continue;
                 }
 
-                if (primeraDisponible == null) {
-                    primeraDisponible = task;
-                }
-
-                String nombre = task.hasNonNull("name") ? task.get("name").asText() : "";
-                ultimaTareaEncontrada = nombre;
-
-                if (taskName != null
-                        && !taskName.isBlank()
-                        && nombre.equalsIgnoreCase(taskName)) {
+                String nombre = task.path("name").asText("");
+                if (taskName == null || taskName.isBlank() || nombre.trim().equalsIgnoreCase(taskName.trim())) {
                     return task.get("id").asText();
                 }
             }
 
-            if ((taskName == null || taskName.isBlank()) && primeraDisponible != null) {
-                return primeraDisponible.get("id").asText();
+            if (i < intentos - 1) {
+                Thread.sleep(700);
             }
-
-            Thread.sleep(800);
         }
-        throw new Exception("Tarea '" + taskName + "' no encontrada en caso " + caseId
-                + ". Tarea activa actual en Bonita: " + ultimaTareaEncontrada);
+        throw new Exception("Tarea '" + taskName + "' no encontrada o aún no disponible para caseId=" + caseId);
     }
 
     private String buscarIdUsuario(HttpHeaders auth, String username) throws Exception {
+        try {
+            ResponseEntity<String> sessionRes = rest.exchange(
+                    BONITA_URL + "/API/system/session/unusedId",
+                    HttpMethod.GET,
+                    new HttpEntity<>(auth),
+                    String.class
+            );
+            JsonNode sessionNode = json.readTree(sessionRes.getBody());
+            if (sessionNode.hasNonNull("user_name")
+                    && sessionNode.get("user_name").asText().equalsIgnoreCase(username)
+                    && sessionNode.hasNonNull("user_id")) {
+                return sessionNode.get("user_id").asText();
+            }
+        } catch (Exception ignored) {
+        }
+
         String url = BONITA_URL + "/API/identity/user?f=userName=" + username;
         ResponseEntity<String> res = rest.exchange(url, HttpMethod.GET, new HttpEntity<>(auth), String.class);
         return json.readTree(res.getBody()).get(0).get("id").asText();

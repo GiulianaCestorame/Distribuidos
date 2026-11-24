@@ -380,6 +380,46 @@ public class EmergenciaService {
         return true;
     }
 
+    public Map<String, Object> verificarEstadoMonitoreo(Long emergenciaId, String authHeader) {
+        Emergencia emergencia = emergenciaRepository.findById(emergenciaId)
+                .orElseThrow(() -> new IllegalArgumentException("Emergencia no encontrada: " + emergenciaId));
+
+        String[] creds = extraerCredencialesBonita(authHeader);
+        boolean pendiente = bonitaService.tieneTareaPendiente(
+                emergencia.getCaseId(),
+                "7. Monitorear Ejecución en Terreno",
+                creds[0],
+                creds[1]
+        );
+        return Map.of("monitoreoPendiente", pendiente);
+    }
+
+    @Transactional
+    public EmergenciaDetalleDto completarMonitoreoTerreno(Long emergenciaId, String authHeader) throws Exception {
+        Emergencia emergencia = emergenciaRepository.findById(emergenciaId)
+                .orElseThrow(() -> new IllegalArgumentException("Emergencia no encontrada: " + emergenciaId));
+
+        if (emergencia.getCaseId() == null || emergencia.getCaseId().isBlank()) {
+            throw new IllegalStateException("La emergencia no tiene un caseId asociado en Bonita BPM.");
+        }
+
+        String[] creds = extraerCredencialesBonita(authHeader);
+        bonitaService.completarMonitoreoTerreno(emergencia.getCaseId(), creds[0], creds[1]);
+
+        if (emergencia.getLotes() != null) {
+            for (Lote lote : emergencia.getLotes()) {
+                for (Oferta oferta : ofertaRepository.findByLoteId(lote.getId())) {
+                    if (oferta.getEstado() == OfertaEstado.ADJUDICADA) {
+                        oferta.setEstado(OfertaEstado.EN_EJECUCION);
+                        ofertaRepository.save(oferta);
+                    }
+                }
+            }
+        }
+
+        return obtenerPorId(emergenciaId);
+    }
+
     @Transactional
     public Emergencia finalizarEmergencia(Long emergenciaId) {
         Emergencia emergencia = emergenciaRepository.findById(emergenciaId)

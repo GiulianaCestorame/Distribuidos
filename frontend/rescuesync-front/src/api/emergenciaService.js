@@ -72,3 +72,13 @@ export async function finalizarEmergencia(emergenciaId) {
 	const response = await api.patch(`/emergencias/${emergenciaId}/finalizar`)
 	return response.data
 }
+
+export async function getEstadoMonitoreo(emergenciaId) {
+	const response = await api.get(`/emergencias/${emergenciaId}/estado-monitoreo`)
+	return response.data
+}
+
+export async function completarMonitoreo(emergenciaId) {
+	const response = await api.post(`/emergencias/${emergenciaId}/completar-monitoreo`)
+	return response.data
+}

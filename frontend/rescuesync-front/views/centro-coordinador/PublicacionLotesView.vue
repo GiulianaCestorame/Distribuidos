@@ -349,20 +349,37 @@
         <div class="section-heading">
           <div>
             <p class="section-eyebrow">04 · Ejecución y Cierre</p>
-            <h2>Monitoreo de actividades adjudicadas</h2>
+            <h2>
+              {{ selectedEmergency.estado === 'FINALIZADA'
+                ? 'Resumen de ejecución finalizada'
+                : 'Monitoreo de actividades adjudicadas' }}
+            </h2>
           </div>
-          <span
-            class="state-badge"
-            :class="stateClass(selectedEmergency.estado)"
-          >
-            {{ formatState(selectedEmergency.estado) }}
-          </span>
+
+          <div class="execution-header-actions">
+            <button
+              v-if="selectedEmergency.estado === 'ADJUDICADA'"
+              type="button"
+              class="refresh-button"
+              :disabled="isRefreshing"
+              @click="refreshSelectedEmergency"
+            >
+              {{ isRefreshing ? 'Actualizando...' : 'Actualizar estado' }}
+            </button>
+
+            <span
+              class="state-badge"
+              :class="stateClass(selectedEmergency.estado)"
+            >
+              {{ formatState(selectedEmergency.estado) }}
+            </span>
+          </div>
         </div>
 
-        <div v-if="ofertasAdjudicadas.length === 0" class="empty-state compact">
+        <p v-if="ofertasAdjudicadas.length === 0" class="empty-state compact">
           <strong>No hay ofertas adjudicadas registradas en esta emergencia.</strong>
           <p>Podés cerrar operativamente la emergencia si ya no quedan acciones pendientes.</p>
-        </div>
+        </p>
 
         <div v-else class="lots-list">
           <div
@@ -381,33 +398,64 @@
               class="state-badge"
               :class="item.estado === 'FINALIZADA' ? 'state-finalizada' : 'state-convocatoria_abierta'"
             >
-              {{ item.estado === 'FINALIZADA' ? 'Finalizada' : 'En ejecución' }}
+              {{ item.estado === 'FINALIZADA' ? 'Finalizada' : (item.estado === 'EN_EJECUCION' ? 'En ejecución' : 'Adjudicada') }}
             </span>
           </div>
         </div>
 
+        <!-- PASO A: Confirmar monitoreo en terreno (Bonita BPM) -->
         <div
-          v-if="selectedEmergency.estado === 'ADJUDICADA'"
-          class="action-row"
+          v-if="selectedEmergency.estado === 'ADJUDICADA' && (monitoreoPendiente || hayOfertasSinMonitorear)"
+          class="monitoring-banner"
         >
+          <div class="monitoring-banner-text">
+            <strong>Paso pendiente en Bonita BPM: Monitoreo en terreno</strong>
+            <p>
+              Confirmá el monitoreo de ejecución en terreno para habilitar que las ONGs marquen sus actividades como finalizadas.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            class="primary-button"
+            :disabled="isCompletingMonitoring"
+            @click="confirmMonitoring"
+          >
+            {{ isCompletingMonitoring ? 'Confirmando...' : 'Confirmar monitoreo en terreno' }}
+          </button>
+        </div>
+
+        <!-- PASO B: Monitoreo confirmado -> Esperando cierre de la ONG o cierre manual -->
+        <div
+          v-else-if="selectedEmergency.estado === 'ADJUDICADA'"
+          class="closure-footer"
+        >
+          <p class="closure-hint">
+            {{ hayOfertasPendientes
+              ? 'Monitoreo confirmado. Esperando que las ONGs marquen sus actividades como finalizadas para cerrar la emergencia.'
+              : 'Todas las actividades concluyeron. Ya podés registrar el cierre operativo de la emergencia.' }}
+          </p>
+
           <button
             type="button"
             class="primary-button"
             :disabled="isClosingEmergency || hayOfertasPendientes"
-            :title="hayOfertasPendientes ? 'Esperando que todas las ONGs marquen sus actividades como finalizadas' : ''"
             @click="closeEmergency"
           >
             {{ isClosingEmergency ? 'Cerrando emergencia...' : 'Cerrar emergencia' }}
           </button>
         </div>
 
-        <p
-          v-if="selectedEmergency.estado === 'ADJUDICADA' && hayOfertasPendientes"
-          class="lot-covered"
-          style="margin-top: 10px; text-align: right;"
+        <!-- PASO C: Emergencia cerrada -->
+        <div
+          v-else-if="selectedEmergency.estado === 'FINALIZADA'"
+          class="closed-banner"
         >
-          El cierre se habilitará cuando todas las ONGs marquen sus actividades como finalizadas.
-        </p>
+          <strong>Emergencia finalizada</strong>
+          <p>
+            Todas las actividades adjudicadas fueron completadas y los recursos comprometidos fueron liberados.
+          </p>
+        </div>
       </section>
 
       <div
@@ -424,7 +472,7 @@
 <script setup>
 import { onMounted, reactive, ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { getEstadoCaminoAlternativo, enviarDecisionCoordinador } from '@/api/emergenciaService.js'
+import { getEstadoCaminoAlternativo, enviarDecisionCoordinador, getEstadoMonitoreo, completarMonitoreo } from '@/api/emergenciaService.js'
 import {
   generarLotes as generarLotesApi,
   getEmergencias,
@@ -447,6 +495,9 @@ const isSubmitting = ref(false)
 const isPublishing = ref(false)
 
 const isClosingEmergency = ref(false)
+const monitoreoPendiente = ref(false)
+const isCompletingMonitoring = ref(false)
+const isRefreshing = ref(false)
 
 const ofertasAdjudicadas = computed(() => {
   if (!selectedEmergency.value?.lotes) return []
@@ -460,6 +511,10 @@ const ofertasAdjudicadas = computed(() => {
       }))
   )
 })
+
+const hayOfertasSinMonitorear = computed(() =>
+  ofertasAdjudicadas.value.some((o) => o.estado === 'ADJUDICADA')
+)
 
 const hayOfertasPendientes = computed(() =>
   ofertasAdjudicadas.value.some((o) => o.estado !== 'FINALIZADA')
@@ -520,6 +575,66 @@ async function selectEmergency() {
     } catch {
       requiereDecisionAlternativa.value = false
     }
+  }
+
+  monitoreoPendiente.value = false
+  if (emergency && emergency.estado === 'ADJUDICADA') {
+    try {
+      const statusMon = await getEstadoMonitoreo(emergency.id)
+      monitoreoPendiente.value = Boolean(statusMon.monitoreoPendiente)
+    } catch {
+      monitoreoPendiente.value = false
+    }
+  }
+
+}
+
+async function refreshSelectedEmergency() {
+  if (!selectedEmergency.value) return
+  const currentId = String(selectedEmergency.value.id)
+  isRefreshing.value = true
+  try {
+    emergencies.value = await getEmergencias()
+    selectedEmergencyId.value = currentId
+    await selectEmergency()
+  } catch (error) {
+    feedback.value = {
+      type: 'error',
+      message: error.message || 'No se pudo actualizar el estado de la emergencia.',
+    }
+  } finally {
+    isRefreshing.value = false
+  }
+}
+
+async function confirmMonitoring() {
+  if (!selectedEmergency.value) return
+
+  isCompletingMonitoring.value = true
+  feedback.value = { type: '', message: '' }
+
+  try {
+    const updatedEmergency = await completarMonitoreo(selectedEmergency.value.id)
+    selectedEmergency.value = updatedEmergency
+    lots.value = updatedEmergency.lotes ? [...updatedEmergency.lotes] : []
+    monitoreoPendiente.value = false
+
+    const idx = emergencies.value.findIndex((item) => item.id === updatedEmergency.id)
+    if (idx !== -1) {
+      emergencies.value[idx] = updatedEmergency
+    }
+
+    feedback.value = {
+      type: 'success',
+      message: 'Monitoreo en terreno confirmado en Bonita BPM. La ONG ya puede finalizar sus actividades.',
+    }
+  } catch (error) {
+    feedback.value = {
+      type: 'error',
+      message: error.message || 'No se pudo confirmar el monitoreo en terreno.',
+    }
+  } finally {
+    isCompletingMonitoring.value = false
   }
 }
 
@@ -1304,4 +1419,109 @@ h2 {
   font-size: 11px;
   color: #1b2b26;
 }
+
+.execution-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.refresh-button {
+  padding: 7px 12px;
+  border: 1px solid #cdd6ce;
+  border-radius: 3px;
+  background: #fff;
+  color: #173b32;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.refresh-button:hover:not(:disabled) {
+  background: #f4f6f3;
+}
+
+.refresh-button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.monitoring-banner {
+  margin-top: 20px;
+  padding: 18px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  background: #fbf1dc;
+  border-left: 4px solid #dfa04a;
+}
+
+.monitoring-banner-text strong {
+  display: block;
+  color: #7c5718;
+  font-size: 12px;
+}
+
+.monitoring-banner-text p {
+  margin: 5px 0 0;
+  color: #7c5718;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.monitoring-banner .primary-button {
+  flex-shrink: 0;
+}
+
+.closure-footer {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid #e4e9e4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.closure-hint {
+  margin: 0;
+  color: #718078;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.closure-footer .primary-button {
+  flex-shrink: 0;
+}
+
+.closed-banner {
+  margin-top: 20px;
+  padding: 16px 18px;
+  background: #e9f3eb;
+  border-left: 4px solid #52785f;
+}
+
+.closed-banner strong {
+  display: block;
+  color: #315b40;
+  font-size: 12px;
+}
+
+.closed-banner p {
+  margin: 4px 0 0;
+  color: #3f6b4e;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+@media (max-width: 720px) {
+  .monitoring-banner,
+  .closure-footer {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
 </style>

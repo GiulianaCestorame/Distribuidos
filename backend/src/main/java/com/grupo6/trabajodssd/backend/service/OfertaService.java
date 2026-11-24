@@ -309,30 +309,50 @@ public class OfertaService {
         String username = null;
         String password = null;
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            String token = authHeader.substring(7);
+            String token = authHeader.replace("Bearer ", "");
             username = jwtUtil.extractUsername(token);
             password = jwtUtil.extractPassword(token);
             validarTitular(oferta, username);
         }
 
-        if (oferta.getEstado() == OfertaEstado.FINALIZADA) {
+        Emergencia emergencia = oferta.getLote().getEmergencia();
+        boolean tareaBonitaPendiente = emergencia.getCaseId() != null
+                && !emergencia.getCaseId().isBlank()
+                && bonitaService.tieneTareaPendiente(
+                emergencia.getCaseId(),
+                "Marcar Actividades como Finalizadas",
+                username,
+                password
+        );
+
+        if (oferta.getEstado() == OfertaEstado.FINALIZADA && !tareaBonitaPendiente) {
             throw new IllegalStateException("La oferta ya se encuentra finalizada.");
         }
 
-        if (oferta.getEstado() != OfertaEstado.ADJUDICADA && oferta.getEstado() != OfertaEstado.EN_EJECUCION) {
-            throw new IllegalStateException(
-                    "Solo se pueden finalizar ofertas que hayan sido adjudicadas por el municipio (estado actual: "
-                            + oferta.getEstado() + ")."
+        if (emergencia.getCaseId() != null && !emergencia.getCaseId().isBlank()) {
+            boolean monitoreoAunPendiente = bonitaService.tieneTareaPendiente(
+                    emergencia.getCaseId(),
+                    "7. Monitorear Ejecución en Terreno",
+                    "john.coord",
+                    "1234"
             );
+            if (monitoreoAunPendiente) {
+                throw new IllegalStateException(
+                        "El Centro Coordinador aún debe confirmar el monitoreo en terreno antes de finalizar la actividad."
+                );
+            }
         }
 
+        boolean yaEstabaFinalizadaLocal = (oferta.getEstado() == OfertaEstado.FINALIZADA);
         oferta.setEstado(OfertaEstado.FINALIZADA);
-        oferta.setFechaFinalizacion(LocalDateTime.now());
+        if (oferta.getFechaFinalizacion() == null) {
+            oferta.setFechaFinalizacion(LocalDateTime.now());
+        }
         ofertaRepository.save(oferta);
 
         var recursosALiberar = construirListaRecursosALiberar(oferta);
-        Emergencia emergencia = oferta.getLote().getEmergencia();
 
+        boolean notificadoBonita = false;
         if (emergencia.getCaseId() != null && !emergencia.getCaseId().isBlank()) {
             try {
                 String recursosJson = objectMapper.writeValueAsString(recursosALiberar);
@@ -342,12 +362,15 @@ public class OfertaService {
                         username,
                         password
                 );
+                notificadoBonita = true;
             } catch (Exception e) {
-                throw new IllegalStateException(
-                        "No se pudo completar la tarea de finalización en Bonita (caseId "
-                                + emergencia.getCaseId() + "): " + e.getMessage(), e
-                );
+                log.warn("No se pudo completar la tarea de finalización en Bonita (caseId {}): {}",
+                        emergencia.getCaseId(), e.getMessage());
             }
+        }
+
+        if (!notificadoBonita && !yaEstabaFinalizadaLocal && !recursosALiberar.isEmpty()) {
+            inventarioNacionalService.liberarRecursos(recursosALiberar);
         }
 
         boolean emergenciaCerrada = emergenciaService.evaluarYCerrarEmergenciaSiCorresponde(emergencia);
@@ -356,9 +379,6 @@ public class OfertaService {
                 ? "Actividad finalizada. Todas las actividades de la emergencia #" + emergencia.getId()
                 + " concluyeron: la emergencia pasó a estado FINALIZADA."
                 : "Actividad marcada como finalizada y recursos procesados correctamente.";
-
-        log.info("Oferta ID {} finalizada. Emergencia ID {} estado actual: {}",
-                ofertaId, emergencia.getId(), emergencia.getEstado());
 
         return new FinalizacionOfertaResponseDto(
                 oferta.getId(),
