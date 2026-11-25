@@ -40,7 +40,7 @@ const routes = [
     path: '/centro-coordinador/lotes',
     name: 'publicacion-lotes',
     component: PublicacionLotesView,
-    requiresAuth: true, rolesPermitidos: ['CENTRO_COORDINADOR']
+    meta: { requiresAuth: true, rolesPermitidos: ['CENTRO_COORDINADOR'] }
   },
   {
     path: '/ong',

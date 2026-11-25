@@ -1,10 +1,12 @@
 package com.grupo6.trabajodssd.api.cloud.service;
 
-import com.grupo6.trabajodssd.api.cloud.model.RecursoNacional;
 import com.grupo6.trabajodssd.api.cloud.dto.CrearRecursoRequest;
 import com.grupo6.trabajodssd.api.cloud.dto.LiberarRequest;
+import com.grupo6.trabajodssd.api.cloud.dto.RecursoResponse;
 import com.grupo6.trabajodssd.api.cloud.model.OngNacional;
 import com.grupo6.trabajodssd.api.cloud.model.RecursoEstado;
+import com.grupo6.trabajodssd.api.cloud.model.RecursoNacional;
+import com.grupo6.trabajodssd.api.cloud.repository.OngNacionalRepository;
 import com.grupo6.trabajodssd.api.cloud.repository.RecursoNacionalRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,9 +17,12 @@ import java.util.List;
 public class RecursoService {
 
     private final RecursoNacionalRepository recursoRepository;
+    private final OngNacionalRepository ongRepository;
 
-    public RecursoService(RecursoNacionalRepository recursoRepository) {
+    public RecursoService(RecursoNacionalRepository recursoRepository,
+                          OngNacionalRepository ongRepository) {
         this.recursoRepository = recursoRepository;
+        this.ongRepository = ongRepository;
     }
 
     @Transactional
@@ -38,7 +43,7 @@ public class RecursoService {
         recursoRepository.save(recurso);
     }
 
-	@Transactional
+    @Transactional
     public void liberarRecurso(Long recursoId, Integer cantidadALiberar, boolean esConsumible) {
         RecursoNacional recurso = recursoRepository.findByIdForUpdate(recursoId)
                 .orElseThrow(() -> new IllegalArgumentException("Recurso no encontrado ID: " + recursoId));
@@ -54,7 +59,6 @@ public class RecursoService {
         recurso.setCantidadComprometida(recurso.getCantidadComprometida() - cantidadALiberar);
 
         if (esConsumible) {
-            // Se uso en la emergencia -> Se reduce del stock total definitivo
             recurso.setCantidadTotal(recurso.getCantidadTotal() - cantidadALiberar);
         } else {
             recurso.setCantidadDisponible(recurso.getCantidadDisponible() + cantidadALiberar);
@@ -70,7 +74,6 @@ public class RecursoService {
 
         recursoRepository.save(recurso);
     }
-
 
     @Transactional(readOnly = true)
     public List<RecursoNacional> listarDisponibles() {
@@ -97,8 +100,14 @@ public class RecursoService {
                 .findByOng_IdAndTipoRecursoIgnoreCase(ong.getId(), req.tipoRecurso().trim())
                 .map(existente -> {
                     existente.setCantidadTotal(existente.getCantidadTotal() + req.cantidadTotal());
-                    if ("BLOQUEADO".equals(existente.getEstado()) && existente.getCantidadTotal() > existente.getCantidadComprometida()) {
-                        existente.setEstado("PARCIALMENTE_COMPROMETIDO");
+                    int disponibleActual = existente.getCantidadDisponible() != null ? existente.getCantidadDisponible() : 0;
+                    existente.setCantidadDisponible(disponibleActual + req.cantidadTotal());
+
+                    if (RecursoEstado.BLOQUEADO.equals(existente.getEstado())
+                            || RecursoEstado.AGOTADO.equals(existente.getEstado())) {
+                        existente.setEstado(existente.getCantidadComprometida() > 0
+                                ? RecursoEstado.PARCIALMENTE_COMPROMETIDO
+                                : RecursoEstado.DISPONIBLE);
                     }
                     return existente;
                 })
@@ -107,7 +116,8 @@ public class RecursoService {
                         .tipoRecurso(req.tipoRecurso().trim())
                         .cantidadTotal(req.cantidadTotal())
                         .cantidadComprometida(0)
-                        .estado("DISPONIBLE")
+                        .cantidadDisponible(req.cantidadTotal())
+                        .estado(RecursoEstado.DISPONIBLE)
                         .build());
 
         return toResponse(recursoRepository.save(recurso));
@@ -116,7 +126,20 @@ public class RecursoService {
     @Transactional
     public void liberarLote(List<LiberarRequest> items) {
         for (LiberarRequest item : items) {
-            liberarRecurso(item);
+            liberarRecurso(item.recursoId(), item.cantidad(), item.esConsumible());
         }
+    }
+
+    private RecursoResponse toResponse(RecursoNacional recurso) {
+        return new RecursoResponse(
+                recurso.getId(),
+                recurso.getOng() != null ? recurso.getOng().getId() : null,
+                recurso.getOng() != null ? recurso.getOng().getNombre() : null,
+                recurso.getTipoRecurso(),
+                recurso.getCantidadTotal(),
+                recurso.getCantidadComprometida(),
+                recurso.getCantidadDisponible(),
+                recurso.getEstado()
+        );
     }
 }

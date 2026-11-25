@@ -446,6 +446,18 @@ async function takeAlternativeDecision(decision) {
       decision
     )
 
+    if (updatedEmergency) {
+      selectedEmergency.value = updatedEmergency
+      lots.value = updatedEmergency.lotes ? [...updatedEmergency.lotes] : []
+
+      const idx = emergencies.value.findIndex((item) => item.id === updatedEmergency.id)
+      if (idx !== -1) {
+        emergencies.value[idx] = updatedEmergency
+      }
+    }
+
+    requiereDecisionAlternativa.value = false
+
     selectedEmergency.value = updatedEmergency
     lots.value = updatedEmergency.lotes ? [...updatedEmergency.lotes] : []
     requiereDecisionAlternativa.value = false

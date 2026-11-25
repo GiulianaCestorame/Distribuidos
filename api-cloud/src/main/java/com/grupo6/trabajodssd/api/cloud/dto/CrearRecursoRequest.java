@@ -1,4 +1,4 @@
-package com.rescuesync.cloud.dto;
+package com.grupo6.trabajodssd.api.cloud.dto;
 
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
