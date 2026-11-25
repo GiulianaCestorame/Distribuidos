@@ -18,6 +18,9 @@ public class OngNacional {
     @Column(name = "cuit", nullable = false, unique = true)
     private String cuit;
 
+    @Column(name = "username_responsable", unique = true) 
+    private String usernameResponsable;
+
     @Column(name = "nombre", nullable = false)
     private String nombre;
 

@@ -38,6 +38,7 @@ public class DataInitializer {
                         OngNacional.builder()
                                 .cuit("30-12345678-9")
                                 .nombre("Cruz Roja Argentina")
+                                .usernameResponsable("carlos.ong")
                                 .nivelCertificacion("NACIONAL")
                                 .estado(EstadoOng.HABILITADA)
                                 .build()
@@ -47,6 +48,7 @@ public class DataInitializer {
                         OngNacional.builder()
                                 .cuit("30-22222222-2")
                                 .nombre("Cascos Blancos")
+                                .usernameResponsable("maria.ong")
                                 .nivelCertificacion("REGIONAL")
                                 .estado(EstadoOng.HABILITADA)
                                 .build()
@@ -54,7 +56,7 @@ public class DataInitializer {
 
                 OngNacional carlosONG = ongRepository.save(
                         OngNacional.builder()
-                                .cuit("30-22222222-2")
+                                .cuit("30-44444444-2")
                                 .nombre("Carlos ONG")
                                 .nivelCertificacion("REGIONAL")
                                 .estado(EstadoOng.HABILITADA)
@@ -64,9 +66,20 @@ public class DataInitializer {
                 OngNacional rescateSur = ongRepository.save(
                         OngNacional.builder()
                                 .cuit("30-33333333-3")
-                                .nombre("Fundación Rescate Sur")
+                                .nombre("Fundación Rescate")
+                                .usernameResponsable("carla.ong")
                                 .nivelCertificacion("LOCAL")
                                 .estado(EstadoOng.SUSPENDIDA)
+                                .build()
+                );
+
+                OngNacional fundacionLaPlata = ongRepository.save(
+                        OngNacional.builder()
+                                .cuit("30-34343434-3")
+                                .nombre("Fundación La Plata")
+                                .usernameResponsable("fundacionlaplata")
+                                .nivelCertificacion("LOCAL")
+                                .estado(EstadoOng.HABILITADA)
                                 .build()
                 );
 
