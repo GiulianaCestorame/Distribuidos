@@ -71,7 +71,7 @@ const handleLogin = async () => {
 
     const rutasPorRol = {
       REPRESENTANTE_ONG: 'panel-ong',
-      OPERADOR_MUNICIPAL: 'panel-municipio',
+      OPERADOR_MUNICIPAL: 'panel-municipalidad',
       CENTRO_COORDINADOR: 'publicacion-lotes',
       DIRECTIVO: 'dashboard-directivo',
     }

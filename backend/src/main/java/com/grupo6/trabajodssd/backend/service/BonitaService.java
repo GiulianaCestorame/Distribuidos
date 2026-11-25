@@ -269,17 +269,52 @@ public class BonitaService {
         return auth;
     }
 
-    private String obtenerIdProceso(HttpHeaders auth, String processName) throws Exception {
-        System.out.println(processName);
-        String url = BONITA_URL + "/API/bpm/process?f=name=" + processName;
-        ResponseEntity<String> res = rest.exchange(url, HttpMethod.GET, new HttpEntity<>(auth), String.class);
-        JsonNode root = json.readTree(res.getBody());
+// ===== BonitaService.java =====
+private String obtenerIdProceso(HttpHeaders auth, String processName) throws Exception {
+    String url = BONITA_URL + "/API/bpm/process?p=0&c=10&f=name=" + processName + "&f=activationState=ENABLED";
+    ResponseEntity<String> res = rest.exchange(url, HttpMethod.GET, new HttpEntity<>(auth), String.class);
+    JsonNode root = json.readTree(res.getBody());
 
-        if (root == null)
-            throw new Exception("No existe proceso en Bonita con el nombre: " + processName + ".");
+    if (root == null || !root.isArray() || root.isEmpty()) {
+        throw new Exception("No existe un proceso habilitado en Bonita con el nombre: " + processName + ".");
+    }
+    return root.get(0).get("id").asText();
+}
 
-        String rootId = root.get(0).get("id").asText();
-        return rootId;
+    public boolean completarTareaSiExiste(String caseId, String taskName, String username, String password) {
+        if (caseId == null || caseId.isBlank()) return false;
+        HttpHeaders auth = null;
+        try {
+            String u = (username != null && !username.isBlank()) ? username : "john.coord";
+            String p = (password != null && !password.isBlank()) ? password : "1234";
+            auth = login(u, p);
+            String taskId = buscarIdTareaExacta(auth, caseId, taskName, 2);
+            String userId = buscarIdUsuario(auth, u);
+            asignarTarea(auth, taskId, userId);
+            ejecutarTarea(auth, taskId);
+            log.info("Tarea '{}' completada en Bonita para caseId {} por {}.", taskName, caseId, u);
+            return true;
+        } catch (Exception e) {
+            log.debug("Tarea '{}' no pendiente o no disponible en caseId {}: {}", taskName, caseId, e.getMessage());
+            return false;
+        } finally {
+            if (auth != null) logout(auth);
+        }
+    }
+
+    public void actualizarVariableBooleana(String caseId, String nombreVariable, boolean valor, String username, String password) {
+        if (caseId == null || caseId.isBlank()) return;
+        HttpHeaders auth = null;
+        try {
+            String u = (username != null && !username.isBlank()) ? username : "john.coord";
+            String p = (password != null && !password.isBlank()) ? password : "1234";
+            auth = login(u, p);
+            actualizarVariableProceso(auth, caseId, nombreVariable, String.valueOf(valor), "java.lang.Boolean");
+        } catch (Exception e) {
+            log.warn("No se pudo actualizar '{}' en Bonita para caseId {}: {}", nombreVariable, caseId, e.getMessage());
+        } finally {
+            if (auth != null) logout(auth);
+        }
     }
 
     private String instanciarProceso(HttpHeaders auth, String processId) throws Exception {

@@ -29,12 +29,12 @@ export async function getOngsDisponibles() {
 }
 
 export async function getMisRecursos() {
-    const { data } = await api.get('/api/inventario/recursos/mios');
+    const { data } = await api.get('/inventario/recursos/mios');
     return data;
 }
 
 export async function crearRecursoPropio({ tipoRecurso, cantidadTotal, esConsumible }) {
-    const { data } = await api.post('/api/inventario/recursos', {
+    const { data } = await api.post('/inventario/recursos', {
       tipoRecurso,
       cantidadTotal: Number(cantidadTotal),
       esConsumible: Boolean(esConsumible)
@@ -43,11 +43,11 @@ export async function crearRecursoPropio({ tipoRecurso, cantidadTotal, esConsumi
 }
 
 export async function getMiOng() {
-    const { data } = await api.get('/api/ongs/mi-ong');
+    const { data } = await api.get('/ongs/mi-ong');
     return data;
 }
 
 export async function getOngsHabilitadas() {
-    const { data } = await api.get('/api/ongs/habilitadas');
+    const { data } = await api.get('/ongs/habilitadas');
     return data;
 }

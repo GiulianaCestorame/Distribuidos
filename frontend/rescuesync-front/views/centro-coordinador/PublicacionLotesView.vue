@@ -376,10 +376,10 @@
           </div>
         </div>
 
-        <p v-if="ofertasAdjudicadas.length === 0" class="empty-state compact">
+        <div v-if="ofertasAdjudicadas.length === 0" class="empty-state compact">
           <strong>No hay ofertas adjudicadas registradas en esta emergencia.</strong>
           <p>Podés cerrar operativamente la emergencia si ya no quedan acciones pendientes.</p>
-        </p>
+        </div>
 
         <div v-else class="lots-list">
           <div

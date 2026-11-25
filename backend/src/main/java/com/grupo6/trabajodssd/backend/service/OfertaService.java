@@ -68,7 +68,13 @@ public class OfertaService {
             );
         }
 
-        var evaluacion = validacionOngService.evaluarOng(ong);
+        var evaluacion = inventarioNacionalService.validarOngEnSistemaNacional(
+                ong,
+                lote.getId(),
+                lote.getCategoria(),
+                dto.getCantidadOfrecida(),
+                validacionOngService
+        );
 
         Oferta oferta = new Oferta(
                 lote,
@@ -302,14 +308,25 @@ public class OfertaService {
     }
 
     @Transactional
-    public FinalizarActividadResponseDto finalizarOferta(Long ofertaId, String ongUsuario) {
+    public FinalizarActividadResponseDto finalizarOferta(Long ofertaId, String authHeader) {
+        String ongUsuario = null;
+        String ongPassword = "1234";
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            String token = authHeader.substring(7);
+            ongUsuario = jwtUtil.extractUsername(token);
+            String pass = jwtUtil.extractPassword(token);
+            if (pass != null && !pass.isBlank()) {
+                ongPassword = pass;
+            }
+        }
+
         Oferta oferta = ofertaRepository.findById(ofertaId)
                 .orElseThrow(() -> new IllegalArgumentException("Oferta no encontrada con ID: " + ofertaId));
 
         validarTitular(oferta, ongUsuario);
 
-        if (oferta.getEstado() != OfertaEstado.ADJUDICADA) {
-            throw new IllegalStateException("Solo se pueden finalizar ofertas adjudicadas.");
+        if (oferta.getEstado() != OfertaEstado.ADJUDICADA && oferta.getEstado() != OfertaEstado.EN_EJECUCION) {
+            throw new IllegalStateException("Solo se pueden finalizar ofertas adjudicadas o en ejecución.");
         }
 
         oferta.setEstado(OfertaEstado.FINALIZADA);
@@ -320,22 +337,37 @@ public class OfertaService {
         String caseId = emergencia.getCaseId();
 
         List<RecursoLiberarDto> acumulados = recolectarRecursosDeOfertasFinalizadas(emergencia);
-
         try {
             String jsonPayload = objectMapper.writeValueAsString(Map.of("recursos", acumulados));
             bonitaService.actualizarVariableCaso(caseId, "recursosALiberar", jsonPayload, "java.lang.String");
         } catch (Exception e) {
-            throw new IllegalStateException("Error al actualizar recursosALiberar en Bonita: " + e.getMessage());
+            log.warn("No se pudo actualizar recursosALiberar en Bonita: {}", e.getMessage());
         }
 
-        bonitaService.completarTareaPorNombre(caseId, "Marcar Actividades como finalizadas");
+        // Completar tarea de actividades de ONG si está disponible en Bonita
+        bonitaService.completarTareaSiExiste(caseId, "Marcar Actividades como Finalizadas", ongUsuario, ongPassword);
+
+        // Verificar si ya terminaron TODAS las ofertas adjudicadas de la emergencia
+        List<Oferta> ofertasComprometidas = emergencia.getLotes().stream()
+                .flatMap(l -> ofertaRepository.findByLoteId(l.getId()).stream())
+                .filter(o -> o.getEstado() == OfertaEstado.ADJUDICADA
+                        || o.getEstado() == OfertaEstado.EN_EJECUCION
+                        || o.getEstado() == OfertaEstado.FINALIZADA)
+                .toList();
+
+        boolean todasFinalizadas = !ofertasComprometidas.isEmpty()
+                && ofertasComprometidas.stream().allMatch(o -> o.getEstado() == OfertaEstado.FINALIZADA);
+
+        bonitaService.actualizarVariableBooleana(caseId, "ofertasFinalizadas", todasFinalizadas, "john.coord", "1234");
 
         return new FinalizarActividadResponseDto(
                 oferta.getId(),
                 oferta.getEstado(),
                 oferta.getFechaFinalizacion(),
-                false,
-                "Actividad finalizada. Se actualizaron los recursos a liberar en Bonita."
+                todasFinalizadas,
+                todasFinalizadas
+                        ? "Actividad finalizada. Todas las ofertas concluyeron; el Coordinador ya puede cerrar la emergencia."
+                        : "Actividad finalizada. Se actualizaron los recursos a liberar en Bonita."
         );
     }
 

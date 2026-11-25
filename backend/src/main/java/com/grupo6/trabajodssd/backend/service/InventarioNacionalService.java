@@ -160,4 +160,56 @@ public class InventarioNacionalService {
             log.warn("No se pudieron liberar recursos directamente en API Cloud: {}", e.getMessage());
         }
     }
+
+    public ValidacionOngService.ResultadoEvaluacion validarOngEnSistemaNacional(
+            com.grupo6.trabajodssd.backend.models.OngNacional ong,
+            Long loteId,
+            String tipoRecurso,
+            Integer cantidad,
+            ValidacionOngService fallbackService
+    ) {
+        try {
+            String token = obtenerToken();
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            headers.setBearerAuth(token);
+
+            List<OngNacionalDto> ongsCloud = listarOngsHabilitadas();
+            Long ongCloudId = ongsCloud.stream()
+                    .filter(o -> (o.cuit() != null && o.cuit().equalsIgnoreCase(ong.getCuit()))
+                            || (o.nombre() != null && o.nombre().equalsIgnoreCase(ong.getNombre())))
+                    .map(OngNacionalDto::id)
+                    .findFirst()
+                    .orElse(null);
+
+            if (ongCloudId != null) {
+                Map<String, Object> body = Map.of(
+                        "ongId", ongCloudId,
+                        "loteId", loteId != null ? loteId : 1L,
+                        "tipoRecurso", tipoRecurso != null ? tipoRecurso : "GENERAL",
+                        "cantidad", cantidad != null ? cantidad : 1
+                );
+
+                Map<?, ?> res = restTemplate.postForObject(
+                        apiCloudUrl + "/api/ongs/validar",
+                        new HttpEntity<>(body, headers),
+                        Map.class
+                );
+
+                if (res != null) {
+                    Integer competencia = res.get("nivelCompetencia") instanceof Number n ? n.intValue() : 1;
+                    String riesgo = res.get("nivelRiesgo") != null ? res.get("nivelRiesgo").toString() : "BAJO";
+                    boolean habilitada = Boolean.TRUE.equals(res.get("habilitada"));
+                    String obs = res.get("observaciones") != null
+                            ? res.get("observaciones").toString()
+                            : "Validada por Sistema Nacional";
+                    return new ValidacionOngService.ResultadoEvaluacion(competencia, riesgo, habilitada, obs);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("API-Cloud no disponible para validar ONG '{}', usando evaluación local: {}",
+                    ong.getNombre(), e.getMessage());
+        }
+        return fallbackService.evaluarOng(ong);
+    }
 }

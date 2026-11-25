@@ -94,13 +94,13 @@ public class OfertaController {
 		}
 	}
 
-	@PatchMapping("/ofertas/{ofertaId}/finalizar")
+    @PatchMapping("/ofertas/{ofertaId}/finalizar")
     public ResponseEntity<?> finalizarOferta(
             @PathVariable Long ofertaId,
             @RequestHeader(value = "Authorization", required = false) String authHeader
     ) {
         try {
-            return ResponseEntity.ok(ofertaService.finalizarOferta(ofertaId, obtenerUsuario(authHeader)));
+            return ResponseEntity.ok(ofertaService.finalizarOferta(ofertaId, authHeader));
         } catch (IllegalStateException e) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
         } catch (IllegalArgumentException e) {
