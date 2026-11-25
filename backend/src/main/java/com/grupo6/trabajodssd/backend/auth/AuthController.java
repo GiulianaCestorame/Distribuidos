@@ -9,6 +9,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/auth")
 @CrossOrigin(origins = "http://localhost:5173")
@@ -24,17 +26,22 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody JwtRequest request) {
+        HttpHeaders auth = null;
         try {
             String rawUser = request.username();
             String bonitaUser = rawUser.contains("@") ? rawUser.split("@")[0] : rawUser;
 
-            HttpHeaders auth = bonitaService.login(bonitaUser, request.password());
-            bonitaService.logout(auth);
+            auth = bonitaService.login(bonitaUser, request.password());
+            List<String> roles = bonitaService.obtenerRolesUsuario(auth, bonitaUser);
 
-            String token = jwtUtil.generateToken(bonitaUser, request.password());
-            return ResponseEntity.ok(new JwtResponse(token));
+            String token = jwtUtil.generateToken(bonitaUser, request.password(), roles);
+            return ResponseEntity.ok(new JwtResponse(token, bonitaUser, roles));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Credenciales inválidas");
+        } finally {
+            if (auth != null) {
+                bonitaService.logout(auth);
+            }
         }
     }
 }

@@ -421,6 +421,10 @@ import {
 	responderInvitacion,
 } from '@/api/ofertaService.js'
 
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8081'
+
+const miOng = ref('')
+
 const convocatorias = ref([])
 const cargando = ref(false)
 const error = ref('')
@@ -531,6 +535,27 @@ function extraerMensajeError(err, fallback) {
 	return err?.message || fallback
 }
 
+async function cargarMiOng() {
+	const token = localStorage.getItem('auth_token')
+	if (!token) return
+
+	try {
+		const res = await fetch(`${API_BASE_URL}/ongs/mi-ong`, {
+			headers: {
+				Authorization: `Bearer ${token}`,
+			},
+		})
+		if (res.ok) {
+			const nombre = (await res.text()).trim()
+			if (nombre) {
+				miOng.value = nombre
+			}
+		}
+	} catch (err) {
+		console.warn('No se pudo obtener la ONG vinculada al usuario:', err)
+	}
+}
+
 async function cargarConvocatorias() {
 	cargando.value = true
 	error.value = ''
@@ -562,7 +587,16 @@ async function cargarInvitaciones() {
 			getRecursosDisponibles().catch(() => [])
 		])
 		invitaciones.value = Array.isArray(dataInv) ? dataInv : []
-		catalogoNacional.value = Array.isArray(dataRec) ? dataRec : []
+
+		const listaRecursos = Array.isArray(dataRec) ? dataRec : []
+		if (miOng.value) {
+			const nombreBuscado = miOng.value.toLowerCase()
+			catalogoNacional.value = listaRecursos.filter(
+				(r) => (r.ongNombre || '').trim().toLowerCase() === nombreBuscado
+			)
+		} else {
+			catalogoNacional.value = listaRecursos
+		}
 	} catch (err) {
 		console.error('Error al cargar invitaciones:', err)
 		errorConsorcio.value = extraerMensajeError(
@@ -686,6 +720,7 @@ async function confirmarAceptacion(inv) {
 		invitaciones.value = invitaciones.value.filter((item) => item.id !== inv.id)
 		invitacionActivaId.value = null
 		mensajeConsorcio.value = `Te uniste correctamente al consorcio de ${inv.ongTitularNombre} para el lote "${inv.loteNombre}".`
+		await cargarMisOfertas()
 	} catch (err) {
 		const msg = extraerMensajeError(
 			err,
