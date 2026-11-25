@@ -5,47 +5,78 @@ import { login } from '@/api/authService.js'
 
 const router = useRouter()
 
-// VARIABLES QUE SE UTILIZAN EN EL FORMULARIO
-
-const email = ref(''); 
-const password = ref('');
-const isLoading = ref(false) // Para crearle un estado al proceso del Login
+const email = ref('')
+const password = ref('')
+const isLoading = ref(false)
 const errorMessage = ref('')
 
-const handleLogin = async () => {
-  isLoading.value = true // Comienza el proceso del Login
-  errorMessage.value = ''
+const ROLES_VALIDOS = [
+  'OPERADOR_MUNICIPAL',
+  'CENTRO_COORDINADOR',
+  'REPRESENTANTE_ONG',
+  'DIRECTIVO',
+]
 
-  let rolUsuario = 'OPERADOR_MUNICIPAL'
+function normalizarRol(rawRole) {
+  const limpio = String(rawRole || '')
+    .trim()
+    .toUpperCase()
+    .replace(/^ROLE_/, '')
+    .replace(/\s+/g, '_')
 
-  // PROVISORIO: El usuario tiene el rol que aparece en su @.
-  if (email.value.includes("@ong")) {
-    rolUsuario = 'REPRESENTANTE_ONG'
-  } else if (email.value.includes("@mun")) {
-    rolUsuario = 'OPERADOR_MUNICIPAL'
-  } else if (email.value.includes("@coo")) {
-    rolUsuario = 'CENTRO_COORDINADOR'
-  } else if (email.value.includes("@admin")) {
-    rolUsuario = 'DIRECTIVO'
+  if (ROLES_VALIDOS.includes(limpio)) return limpio
+  if (limpio.includes('ONG')) return 'REPRESENTANTE_ONG'
+  if (limpio.includes('OPERADOR') || limpio.includes('MUNICIP')) return 'OPERADOR_MUNICIPAL'
+  if (limpio.includes('COORDINADOR')) return 'CENTRO_COORDINADOR'
+  if (limpio.includes('DIRECTIVO') || limpio.includes('ADMIN')) return 'DIRECTIVO'
+  return ''
+}
+
+function obtenerRolDesdeRespuesta(data) {
+  let roles = Array.isArray(data?.roles) ? data.roles : []
+
+  if (roles.length === 0 && data?.token) {
+    try {
+      const payload = JSON.parse(atob(data.token.split('.')[1]))
+      const claimRoles = payload.roles || payload.role || payload.authorities || []
+      roles = Array.isArray(claimRoles) ? claimRoles : [claimRoles]
+    } catch {
+      roles = []
+    }
   }
+
+  for (const rol of roles) {
+    const rolMapeado = normalizarRol(rol)
+    if (rolMapeado) return rolMapeado
+  }
+
+  return ''
+}
+
+const handleLogin = async () => {
+  isLoading.value = true
+  errorMessage.value = ''
 
   try {
     const data = await login(email.value, password.value)
+    const rolUsuario = obtenerRolDesdeRespuesta(data)
 
-    // Guardamos el token real que viene en JwtResponse y el rol calculado por el @
+    if (!rolUsuario) {
+      errorMessage.value = 'El usuario autenticado no tiene un rol válido asignado en Bonita BPM.'
+      return
+    }
+
     localStorage.setItem('auth_token', data.token)
     localStorage.setItem('user_role', rolUsuario)
 
-    console.log('Login exitoso. Token recibido.')
-
-    if (rolUsuario === 'REPRESENTANTE_ONG') {
-      router.push({ name: 'panel-ong' })
-    } else if (rolUsuario === 'DIRECTIVO') {
-      router.push({ name: 'dashboard-directivo' })
-    } else {
-      router.go(0)
+    const rutasPorRol = {
+      REPRESENTANTE_ONG: 'panel-ong',
+      OPERADOR_MUNICIPAL: 'panel-municipalidad',
+      CENTRO_COORDINADOR: 'publicacion-lotes',
+      DIRECTIVO: 'dashboard-directivo',
     }
 
+    await router.push({ name: rutasPorRol[rolUsuario] })
   } catch (error) {
     if (error.response?.status === 401 || error.response?.status === 403) {
       errorMessage.value = 'Usuario o contraseña inválidos.'

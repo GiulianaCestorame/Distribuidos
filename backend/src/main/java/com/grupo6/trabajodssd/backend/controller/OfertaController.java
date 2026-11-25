@@ -5,7 +5,6 @@ import com.grupo6.trabajodssd.backend.dto.OfertaRequestDto;
 import com.grupo6.trabajodssd.backend.dto.OfertaRespuestaInvitacionDto;
 import com.grupo6.trabajodssd.backend.dto.OfertaResponseDto;
 import com.grupo6.trabajodssd.backend.jwt.JwtUtil;
-import com.grupo6.trabajodssd.backend.models.OfertaParticipante;
 import com.grupo6.trabajodssd.backend.service.OfertaService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -95,17 +94,17 @@ public class OfertaController {
 		}
 	}
 
-	@PatchMapping("/ofertas/{ofertaId}/finalizar")
+    @PatchMapping("/ofertas/{ofertaId}/finalizar")
     public ResponseEntity<?> finalizarOferta(
             @PathVariable Long ofertaId,
             @RequestHeader(value = "Authorization", required = false) String authHeader
     ) {
         try {
             return ResponseEntity.ok(ofertaService.finalizarOferta(ofertaId, authHeader));
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
         } catch (IllegalStateException e) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(e.getMessage());
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body("Error al finalizar la oferta: " + e.getMessage());

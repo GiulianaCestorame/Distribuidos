@@ -90,6 +90,15 @@ public class EmergenciaController {
         return ResponseEntity.ok(emergenciaService.obtenerConsolidadoPorCaseId(caseId));
     }
 
+
+    @Description("Monitoreo y estado de cierre por caseId ")
+    @GetMapping("/by-case/{caseId}/monitoreo")
+    public ResponseEntity<?> monitorearPorCaseId(@PathVariable String caseId) {
+        return emergenciaRepository.findByCaseId(caseId)
+                .map(e -> ResponseEntity.ok(emergenciaService.obtenerMonitoreoYEstadoCierre(e)))
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
     @GetMapping("/{id}/estado-camino-alternativo")
     public ResponseEntity<?> consultarCaminoAlternativo(
             @PathVariable Long id,
@@ -141,14 +150,16 @@ public class EmergenciaController {
     }
 
     @PatchMapping("/{id}/finalizar")
-    public ResponseEntity<?> finalizarEmergencia(@PathVariable Long id) {
+    public ResponseEntity<?> finalizarEmergencia(
+            @PathVariable Long id,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
         try {
-            Emergencia cerrada = emergenciaService.finalizarEmergencia(id);
+            Emergencia cerrada = emergenciaService.finalizarEmergencia(id, authHeader);
             return ResponseEntity.ok(Map.of(
                     "id", cerrada.getId(),
                     "estado", cerrada.getEstado(),
                     "fechaCierre", cerrada.getFechaCierre(),
-                    "mensaje", "Emergencia marcada como FINALIZADA correctamente."
+                    "mensaje", "Emergencia marcada como FINALIZADA correctamente en la web y en Bonita BPM."
             ));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());

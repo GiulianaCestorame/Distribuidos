@@ -5,5 +5,6 @@ public record OngNacionalDto(
         String cuit,
         String nombre,
         String nivelCertificacion,
-        String estado
+        String estado,
+        String usernameResponsable
 ) {}
