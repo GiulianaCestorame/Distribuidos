@@ -131,6 +131,42 @@ public class BonitaService {
         }
     }
 
+    public void actualizarVariableCaso(String caseId, String nombreVariable, String valor, String tipoJava) throws Exception {
+        if (caseId == null || caseId.isBlank()) {
+            return;
+        }
+
+        HttpHeaders auth = null;
+        try {
+            auth = login("carlos.ong", "1234");
+            actualizarVariableProceso(auth, caseId, nombreVariable, valor, tipoJava);
+        } finally {
+            if (auth != null) {
+                logout(auth);
+            }
+        }
+    }
+
+    public void completarTareaPorNombre(String caseId, String taskName) {
+        if (caseId == null || caseId.isBlank()) {
+            log.warn("No se puede completar la tarea '{}' en Bonita: caseId vacío.", taskName);
+            return;
+        }
+
+        HttpHeaders auth = null;
+        try {
+            auth = login("carlos.ong", "1234");
+            completarTarea(auth, caseId, taskName, "carlos.ong");
+            log.info("Tarea '{}' completada en Bonita para caseId {}.", taskName, caseId);
+        } catch (Exception e) {
+            log.warn("No se pudo completar la tarea '{}' en Bonita (caseId {}): {}", taskName, caseId, e.getMessage());
+        } finally {
+            if (auth != null) {
+                logout(auth);
+            }
+        }
+    }
+
     public boolean tieneTareaPendiente(String caseId, String taskName, String username, String password) {
         if (caseId == null || caseId.isBlank()) return false;
         HttpHeaders auth = null;

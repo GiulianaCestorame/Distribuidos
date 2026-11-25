@@ -1,7 +1,7 @@
 package com.grupo6.trabajodssd.backend.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.grupo6.trabajodssd.backend.dto.FinalizacionOfertaResponseDto;
+import com.grupo6.trabajodssd.backend.dto.FinalizarActividadResponseDto;
 import com.grupo6.trabajodssd.backend.dto.OfertaActualizacionRequestDto;
 import com.grupo6.trabajodssd.backend.dto.OfertaInvitacionRequestDto;
 import com.grupo6.trabajodssd.backend.dto.OfertaParticipanteResponseDto;
@@ -9,6 +9,7 @@ import com.grupo6.trabajodssd.backend.dto.OfertaRequestDto;
 import com.grupo6.trabajodssd.backend.dto.OfertaResponseDto;
 import com.grupo6.trabajodssd.backend.dto.OfertaRespuestaInvitacionDto;
 import com.grupo6.trabajodssd.backend.dto.OfertaVersionResponseDto;
+import com.grupo6.trabajodssd.backend.dto.RecursoLiberarDto;
 import com.grupo6.trabajodssd.backend.jwt.JwtUtil;
 import com.grupo6.trabajodssd.backend.models.*;
 import com.grupo6.trabajodssd.backend.models.enums.EstadoEmergencia;
@@ -18,7 +19,6 @@ import com.grupo6.trabajodssd.backend.repositories.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -302,134 +302,90 @@ public class OfertaService {
     }
 
     @Transactional
-    public FinalizacionOfertaResponseDto finalizarOferta(Long ofertaId, String authHeader) {
+    public FinalizarActividadResponseDto finalizarOferta(Long ofertaId, String ongUsuario) {
         Oferta oferta = ofertaRepository.findById(ofertaId)
                 .orElseThrow(() -> new IllegalArgumentException("Oferta no encontrada con ID: " + ofertaId));
 
-        String username = null;
-        String password = null;
-        if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            String token = authHeader.replace("Bearer ", "");
-            username = jwtUtil.extractUsername(token);
-            password = jwtUtil.extractPassword(token);
-            validarTitular(oferta, username);
+        validarTitular(oferta, ongUsuario);
+
+        if (oferta.getEstado() != OfertaEstado.ADJUDICADA) {
+            throw new IllegalStateException("Solo se pueden finalizar ofertas adjudicadas.");
         }
 
-        Emergencia emergencia = oferta.getLote().getEmergencia();
-        boolean tareaBonitaPendiente = emergencia.getCaseId() != null
-                && !emergencia.getCaseId().isBlank()
-                && bonitaService.tieneTareaPendiente(
-                emergencia.getCaseId(),
-                "Marcar Actividades como Finalizadas",
-                username,
-                password
-        );
-
-        if (oferta.getEstado() == OfertaEstado.FINALIZADA && !tareaBonitaPendiente) {
-            throw new IllegalStateException("La oferta ya se encuentra finalizada.");
-        }
-
-        if (emergencia.getCaseId() != null && !emergencia.getCaseId().isBlank()) {
-            boolean monitoreoAunPendiente = bonitaService.tieneTareaPendiente(
-                    emergencia.getCaseId(),
-                    "7. Monitorear Ejecución en Terreno",
-                    "john.coord",
-                    "1234"
-            );
-            if (monitoreoAunPendiente) {
-                throw new IllegalStateException(
-                        "El Centro Coordinador aún debe confirmar el monitoreo en terreno antes de finalizar la actividad."
-                );
-            }
-        }
-
-        boolean yaEstabaFinalizadaLocal = (oferta.getEstado() == OfertaEstado.FINALIZADA);
         oferta.setEstado(OfertaEstado.FINALIZADA);
-        if (oferta.getFechaFinalizacion() == null) {
-            oferta.setFechaFinalizacion(LocalDateTime.now());
-        }
+        oferta.setFechaFinalizacion(LocalDateTime.now());
         ofertaRepository.save(oferta);
 
-        var recursosALiberar = construirListaRecursosALiberar(oferta);
+        Emergencia emergencia = oferta.getLote().getEmergencia();
+        String caseId = emergencia.getCaseId();
 
-        boolean notificadoBonita = false;
-        if (emergencia.getCaseId() != null && !emergencia.getCaseId().isBlank()) {
-            try {
-                String recursosJson = objectMapper.writeValueAsString(recursosALiberar);
-                bonitaService.finalizarActividadOferta(
-                        emergencia.getCaseId(),
-                        recursosJson,
-                        username,
-                        password
-                );
-                notificadoBonita = true;
-            } catch (Exception e) {
-                log.warn("No se pudo completar la tarea de finalización en Bonita (caseId {}): {}",
-                        emergencia.getCaseId(), e.getMessage());
-            }
+        List<RecursoLiberarDto> acumulados = recolectarRecursosDeOfertasFinalizadas(emergencia);
+
+        try {
+            String jsonPayload = objectMapper.writeValueAsString(Map.of("recursos", acumulados));
+            bonitaService.actualizarVariableCaso(caseId, "recursosALiberar", jsonPayload, "java.lang.String");
+        } catch (Exception e) {
+            throw new IllegalStateException("Error al actualizar recursosALiberar en Bonita: " + e.getMessage());
         }
 
-        if (!notificadoBonita && !yaEstabaFinalizadaLocal && !recursosALiberar.isEmpty()) {
-            inventarioNacionalService.liberarRecursos(recursosALiberar);
-        }
+        bonitaService.completarTareaPorNombre(caseId, "Marcar Actividades como finalizadas");
 
-        boolean emergenciaCerrada = emergenciaService.evaluarYCerrarEmergenciaSiCorresponde(emergencia);
-
-        String mensaje = emergenciaCerrada
-                ? "Actividad finalizada. Todas las actividades de la emergencia #" + emergencia.getId()
-                + " concluyeron: la emergencia pasó a estado FINALIZADA."
-                : "Actividad marcada como finalizada y recursos procesados correctamente.";
-
-        return new FinalizacionOfertaResponseDto(
+        return new FinalizarActividadResponseDto(
                 oferta.getId(),
                 oferta.getEstado(),
                 oferta.getFechaFinalizacion(),
-                emergencia.getId(),
-                emergencia.getEstado(),
-                emergenciaCerrada,
-                recursosALiberar.size(),
-                mensaje
+                false,
+                "Actividad finalizada. Se actualizaron los recursos a liberar en Bonita."
         );
     }
-    
-        private List< Map<String, Object> > construirListaRecursosALiberar(Oferta oferta) {
-        List< Map<String, Object> > items = new ArrayList<>();
 
-        if (oferta.getRecursoNacionalId() != null) {
-            int cantidadTitular = oferta.getCantidadOfrecida() != null ? oferta.getCantidadOfrecida() : 0;
-            if (oferta.getParticipantes() != null) {
-                int aporteAliados = oferta.getParticipantes().stream()
-                        .filter(p -> p.getEstado() == EstadoParticipacion.ACEPTADA && p.getCantidadOfrecida() != null)
-                        .mapToInt(OfertaParticipante::getCantidadOfrecida)
-                        .sum();
-                cantidadTitular = Math.max(0, cantidadTitular - aporteAliados);
-            }
-
-            if (cantidadTitular > 0) {
-                items.add(Map.of(
-                        "recursoId", oferta.getRecursoNacionalId(),
-                        "cantidad", cantidadTitular,
-                        "esConsumible", Boolean.TRUE.equals(oferta.getEsConsumible())
-                ));
-            }
+    private List<RecursoLiberarDto> recolectarRecursosDeOfertasFinalizadas(Emergencia emergencia) {
+        List<RecursoLiberarDto> lista = new ArrayList<>();
+        if (emergencia.getLotes() == null) {
+            return lista;
         }
 
-        if (oferta.getParticipantes() != null) {
-            for (OfertaParticipante p : oferta.getParticipantes()) {
-                if (p.getEstado() == EstadoParticipacion.ACEPTADA
-                        && p.getRecursoNacionalId() != null
-                        && p.getCantidadOfrecida() != null
-                        && p.getCantidadOfrecida() > 0) {
-                    items.add(Map.of(
-                            "recursoId", p.getRecursoNacionalId(),
-                            "cantidad", p.getCantidadOfrecida(),
-                            "esConsumible", Boolean.TRUE.equals(p.getEsConsumible())
-                    ));
+        for (Lote lote : emergencia.getLotes()) {
+            if (lote.getOfertas() == null) {
+                continue;
+            }
+            for (Oferta o : lote.getOfertas()) {
+                if (o.getEstado() != OfertaEstado.FINALIZADA) {
+                    continue;
+                }
+
+                if (o.getRecursoNacionalId() != null) {
+                    int cantTitular = (o.getCantidadOfrecida() != null) ? o.getCantidadOfrecida() : 0;
+                    if (o.getParticipantes() != null) {
+                        int aporteSocios = o.getParticipantes().stream()
+                                .filter(p -> p.getEstado() == EstadoParticipacion.ACEPTADA && p.getCantidadOfrecida() != null)
+                                .mapToInt(OfertaParticipante::getCantidadOfrecida)
+                                .sum();
+                        cantTitular = Math.max(0, cantTitular - aporteSocios);
+                    }
+                    if (cantTitular > 0) {
+                        lista.add(new RecursoLiberarDto(
+                                o.getRecursoNacionalId(),
+                                cantTitular,
+                                Boolean.TRUE.equals(o.getEsConsumible())
+                        ));
+                    }
+                }
+
+                if (o.getParticipantes() != null) {
+                    for (OfertaParticipante p : o.getParticipantes()) {
+                        if (p.getEstado() == EstadoParticipacion.ACEPTADA && p.getRecursoNacionalId() != null) {
+                            lista.add(new RecursoLiberarDto(
+                                    p.getRecursoNacionalId(),
+                                    p.getCantidadOfrecida(),
+                                    Boolean.TRUE.equals(p.getEsConsumible())
+                            ));
+                        }
+                    }
                 }
             }
         }
-
-        return items;
+        return lista;
     }
 
     @Transactional

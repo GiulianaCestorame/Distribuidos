@@ -4,8 +4,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.grupo6.trabajodssd.backend.dto.EmergenciaDetalleDto;
 import com.grupo6.trabajodssd.backend.dto.LoteResponseDto;
+import com.grupo6.trabajodssd.backend.dto.MonitoreoEmergenciaResponseDto;
+import com.grupo6.trabajodssd.backend.dto.MonitoreoOfertaItemDto;
 import com.grupo6.trabajodssd.backend.dto.OfertaParticipanteResponseDto;
 import com.grupo6.trabajodssd.backend.dto.OfertaResponseDto;
+import com.grupo6.trabajodssd.backend.dto.RecursoLiberarDto;
 import com.grupo6.trabajodssd.backend.jwt.JwtUtil;
 import com.grupo6.trabajodssd.backend.models.Emergencia;
 import com.grupo6.trabajodssd.backend.models.Lote;
@@ -331,6 +334,108 @@ public class EmergenciaService {
                 .tipoLote(tipoLote)
                 .nivelHabilitacion(nivelHabilitacion)
                 .build();
+    }
+
+    @Transactional
+    public MonitoreoEmergenciaResponseDto obtenerMonitoreoYEstadoCierre(Emergencia emergencia) {
+        List<MonitoreoOfertaItemDto> detalle = new ArrayList<>();
+        List<RecursoLiberarDto> aLiberar = new ArrayList<>();
+        int totalAdjudicadas = 0;
+        int finalizadasCount = 0;
+
+        if (emergencia.getLotes() != null) {
+            for (Lote lote : emergencia.getLotes()) {
+                if (lote.getOfertas() == null) {
+                    continue;
+                }
+                for (Oferta o : lote.getOfertas()) {
+                    if (o.getEstado() != OfertaEstado.ADJUDICADA && o.getEstado() != OfertaEstado.FINALIZADA) {
+                        continue;
+                    }
+
+                    totalAdjudicadas++;
+                    boolean estaFinalizada = (o.getEstado() == OfertaEstado.FINALIZADA);
+                    if (estaFinalizada) {
+                        finalizadasCount++;
+                    }
+
+                    detalle.add(new MonitoreoOfertaItemDto(
+                            o.getId(),
+                            lote.getNombre(),
+                            o.getOngNombre(),
+                            o.getRecursoOfrecido(),
+                            o.getCantidadOfrecida(),
+                            estaFinalizada ? "FINALIZADA" : "EN_CURSO",
+                            o.getFechaFinalizacion()
+                    ));
+
+                    if (o.getRecursoNacionalId() != null) {
+                        int cantTitular = (o.getCantidadOfrecida() != null) ? o.getCantidadOfrecida() : 0;
+                        if (o.getParticipantes() != null) {
+                            int aporteSocios = o.getParticipantes().stream()
+                                    .filter(p -> p.getEstado() == EstadoParticipacion.ACEPTADA
+                                            && p.getCantidadOfrecida() != null)
+                                    .mapToInt(OfertaParticipante::getCantidadOfrecida)
+                                    .sum();
+                            cantTitular = Math.max(0, cantTitular - aporteSocios);
+                        }
+                        if (cantTitular > 0) {
+                            aLiberar.add(new RecursoLiberarDto(
+                                    o.getRecursoNacionalId(),
+                                    cantTitular,
+                                    Boolean.TRUE.equals(o.getEsConsumible())
+                            ));
+                        }
+                    }
+
+                    if (o.getParticipantes() != null) {
+                        for (OfertaParticipante p : o.getParticipantes()) {
+                            if (p.getEstado() == EstadoParticipacion.ACEPTADA && p.getRecursoNacionalId() != null) {
+                                aLiberar.add(new RecursoLiberarDto(
+                                        p.getRecursoNacionalId(),
+                                        p.getCantidadOfrecida(),
+                                        Boolean.TRUE.equals(p.getEsConsumible())
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        boolean todasFinalizadas = (totalAdjudicadas > 0) && (totalAdjudicadas == finalizadasCount);
+
+        if (todasFinalizadas && emergencia.getEstado() != EstadoEmergencia.FINALIZADA) {
+            emergencia.setEstado(EstadoEmergencia.FINALIZADA);
+            emergencia.setFechaCierre(LocalDateTime.now());
+            emergenciaRepository.save(emergencia);
+        }
+
+        if (emergencia.getCaseId() != null && !emergencia.getCaseId().isBlank()) {
+            try {
+                bonitaService.actualizarVariableCaso(
+                        emergencia.getCaseId(),
+                        "ofertasFinalizadas",
+                        String.valueOf(todasFinalizadas),
+                        "java.lang.Boolean"
+                );
+            } catch (Exception e) {
+                log.warn("No se pudo actualizar ofertasFinalizadas en Bonita para caseId {}: {}",
+                        emergencia.getCaseId(), e.getMessage());
+            }
+        }
+
+        return new MonitoreoEmergenciaResponseDto(
+                emergencia.getId(),
+                emergencia.getCaseId(),
+                emergencia.getZonaAfectada(),
+                emergencia.getEstado(),
+                totalAdjudicadas,
+                finalizadasCount,
+                todasFinalizadas,
+                detalle,
+                aLiberar
+        );
     }
 
     @Transactional

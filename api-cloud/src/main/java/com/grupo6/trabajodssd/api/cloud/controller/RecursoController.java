@@ -1,6 +1,7 @@
 package com.grupo6.trabajodssd.api.cloud.controller;
 
 import com.grupo6.trabajodssd.api.cloud.dto.BloquearRequest;
+import com.grupo6.trabajodssd.api.cloud.dto.LiberarRecursosLoteRequestDto;
 import com.grupo6.trabajodssd.api.cloud.dto.CrearRecursoRequest;
 import com.grupo6.trabajodssd.api.cloud.dto.LiberarRequest;
 import com.grupo6.trabajodssd.api.cloud.dto.RecursoInventarioResponse;
@@ -39,6 +40,42 @@ public class RecursoController {
         recursoService.liberarRecurso(request.recursoId(), request.cantidad(), request.esConsumible());
         return ResponseEntity.ok().build();
     }
+
+    @PostMapping("/liberar-lote")
+    public ResponseEntity<?> liberarRecursosEnLote(@Valid @RequestBody LiberarRecursosLoteRequestDto dto) {
+        try {
+            recursoService.liberarRecursosEnLote(dto.recursos());
+            return ResponseEntity.ok(Map.of(
+                    "mensaje", "Recursos liberados correctamente.",
+                    "itemsProcesados", dto.recursos().size()
+            ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(e.getMessage());
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
+        }
+    }
+	
+	@GetMapping
+	public ResponseEntity<List<RecursoInventarioResponse>> listarRecursos() {
+		List<RecursoInventarioResponse> recursos =
+				recursoService.listarDisponibles()
+						.stream()
+						.map(recurso -> new RecursoInventarioResponse(
+								recurso.getId(),
+								recurso.getOng() != null
+										? recurso.getOng().getId()
+										: null,
+								recurso.getOng() != null
+										? recurso.getOng().getNombre()
+										: null,
+								recurso.getTipoRecurso(),
+								recurso.getCantidadTotal(),
+								recurso.getCantidadComprometida(),
+								recurso.getCantidadDisponible(),
+								recurso.getEstado()
+						))
+						.toList();
 
     @GetMapping
     public ResponseEntity<List<RecursoInventarioResponse>> listarRecursos() {
