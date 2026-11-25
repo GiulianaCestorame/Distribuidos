@@ -16,6 +16,7 @@ import com.grupo6.trabajodssd.backend.models.enums.EstadoParticipacion;
 import com.grupo6.trabajodssd.backend.models.enums.OfertaEstado;
 import com.grupo6.trabajodssd.backend.repositories.EmergenciaRepository;
 import com.grupo6.trabajodssd.backend.repositories.OfertaRepository;
+import com.grupo6.trabajodssd.backend.repositories.OngNacionalRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpEntity;
@@ -39,6 +40,8 @@ public class EmergenciaService {
 
     private final EmergenciaRepository emergenciaRepository;
     private final OfertaRepository ofertaRepository;
+    private final OngNacionalRepository ongNacionalRepository;
+    private final ValidacionOngService validacionOngService;
     private final BonitaService bonitaService;
     private final JwtUtil jwtUtil;
 
@@ -74,15 +77,47 @@ public class EmergenciaService {
         Emergencia em = emergenciaRepository.findByCaseId(caseId)
                 .orElseThrow(() -> new RuntimeException("Emergencia no encontrada con CaseId de Bonita: " + caseId));
 
+        if (em.getLotes() != null) {
+            for (Lote lote : em.getLotes()) {
+                int cubiertaValida = 0;
+                List<Oferta> ofertasLote = ofertaRepository.findByLoteId(lote.getId());
+
+                for (Oferta oferta : ofertasLote) {
+                    if (oferta.getEstado() == OfertaEstado.REGISTRADA && oferta.getOngUsuario() != null) {
+                        ongNacionalRepository.findByUsernameResponsable(oferta.getOngUsuario()).ifPresent(ong -> {
+                            var eval = validacionOngService.evaluarOferta(
+                                    ong,
+                                    lote.getId(),
+                                    oferta.getRecursoOfrecido(),
+                                    oferta.getCantidadOfrecida()
+                            );
+                            oferta.setNivelCompetencia(eval.nivelCompetencia());
+                            oferta.setNivelRiesgo(eval.nivelRiesgo());
+                            oferta.setHabilitada(eval.habilitada());
+                            oferta.setObservacionesValidacion(eval.observaciones());
+                            if (oferta.getRecursoNacionalId() == null && eval.recursoId() != null) {
+                                oferta.setRecursoNacionalId(eval.recursoId());
+                            }
+                            ofertaRepository.save(oferta);
+                        });
+                    }
+
+                    if (Boolean.TRUE.equals(oferta.getHabilitada())) {
+                        cubiertaValida += oferta.getCantidadOfrecida() != null ? oferta.getCantidadOfrecida() : 0;
+                    }
+                }
+                lote.setCantidadCubierta(cubiertaValida);
+            }
+        }
+
         boolean todosCubiertos = em.getLotes() != null && !em.getLotes().isEmpty()
                 && em.getLotes().stream().allMatch(l ->
-                    (l.getCantidadCubierta() != null ? l.getCantidadCubierta() : 0) >= l.getCantidadRequerida()
-                );
+                (l.getCantidadCubierta() != null ? l.getCantidadCubierta() : 0) >= l.getCantidadRequerida()
+        );
 
         em.setEstado(EstadoEmergencia.EVALUANDO);
         emergenciaRepository.save(em);
 
-        // Sincronizar la variable booleana lotesCompletos en Bonita antes de que evalúe la compuerta
         HttpHeaders auth = null;
         try {
             auth = bonitaService.login("john.coord", "1234");

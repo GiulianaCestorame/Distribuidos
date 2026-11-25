@@ -68,7 +68,16 @@ public class OfertaService {
             );
         }
 
-        var evaluacion = validacionOngService.evaluarOng(ong);
+        var evaluacion = validacionOngService.evaluarOferta(
+                ong,
+                loteId,
+                dto.getRecursoOfrecido(),
+                dto.getCantidadOfrecida()
+        );
+
+        Long recursoNacionalFinal = dto.getRecursoNacionalId() != null
+                ? dto.getRecursoNacionalId()
+                : evaluacion.recursoId();
 
         Oferta oferta = new Oferta(
                 lote,
@@ -79,7 +88,7 @@ public class OfertaService {
         );
         oferta.setOngUsuario(ongUsuario);
         oferta.setEstado(OfertaEstado.REGISTRADA);
-        oferta.setRecursoNacionalId(dto.getRecursoNacionalId());
+        oferta.setRecursoNacionalId(recursoNacionalFinal);
         oferta.setEsConsumible(Boolean.TRUE.equals(dto.getEsConsumible()));
         oferta.setNivelCompetencia(evaluacion.nivelCompetencia());
         oferta.setNivelRiesgo(evaluacion.nivelRiesgo());
@@ -239,6 +248,22 @@ public class OfertaService {
             if (dto.esConsumible() != null) {
                 oferta.setEsConsumible(dto.esConsumible());
             }
+
+            ongNacionalRepository.findByUsernameResponsable(ongUsuario).ifPresent(ongTitular -> {
+                var eval = validacionOngService.evaluarOferta(
+                        ongTitular,
+                        lote.getId(),
+                        oferta.getRecursoOfrecido(),
+                        oferta.getCantidadOfrecida()
+                );
+                oferta.setNivelCompetencia(eval.nivelCompetencia());
+                oferta.setNivelRiesgo(eval.nivelRiesgo());
+                oferta.setHabilitada(eval.habilitada());
+                oferta.setObservacionesValidacion(eval.observaciones());
+                if (oferta.getRecursoNacionalId() == null && eval.recursoId() != null) {
+                    oferta.setRecursoNacionalId(eval.recursoId());
+                }
+            });
 
             Oferta actualizada = ofertaRepository.save(oferta);
             return emergenciaService.mapearOfertaADto(actualizada);
@@ -527,10 +552,31 @@ public class OfertaService {
             );
         }
 
+
+        Long recursoAliadoId = dto.recursoNacionalId();
+        var ongAliadaOpt = ongNacionalRepository.findByUsernameResponsable(username);
+        if (ongAliadaOpt.isPresent()) {
+            var evalAliada = validacionOngService.evaluarOferta(
+                    ongAliadaOpt.get(),
+                    lote.getId(),
+                    dto.recursoOfrecido(),
+                    dto.cantidadOfrecida()
+            );
+            if (!evalAliada.habilitada()) {
+                throw new IllegalStateException(
+                        "Tu organización no está habilitada en el Sistema Nacional para este recurso: "
+                                + evalAliada.observaciones()
+                );
+            }
+            if (recursoAliadoId == null) {
+                recursoAliadoId = evalAliada.recursoId();
+            }
+        }
+
         participante.setEstado(EstadoParticipacion.ACEPTADA);
         participante.setRecursoOfrecido(dto.recursoOfrecido().trim());
         participante.setCantidadOfrecida(dto.cantidadOfrecida());
-        participante.setRecursoNacionalId(dto.recursoNacionalId());
+        participante.setRecursoNacionalId(recursoAliadoId);
         participante.setEsConsumible(Boolean.TRUE.equals(dto.esConsumible()));
 
         oferta.setCantidadOfrecida(oferta.getCantidadOfrecida() + dto.cantidadOfrecida());
