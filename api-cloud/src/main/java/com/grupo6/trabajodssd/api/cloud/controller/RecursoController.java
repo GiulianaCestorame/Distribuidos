@@ -1,12 +1,17 @@
 package com.grupo6.trabajodssd.api.cloud.controller;
 
 import com.grupo6.trabajodssd.api.cloud.dto.BloquearRequest;
+import com.grupo6.trabajodssd.api.cloud.dto.CrearRecursoRequest;
 import com.grupo6.trabajodssd.api.cloud.dto.LiberarRequest;
 import com.grupo6.trabajodssd.api.cloud.service.RecursoService;
+
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import com.grupo6.trabajodssd.api.cloud.dto.RecursoInventarioResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import jakarta.validation.Valid;
+
 import java.util.List;
 
 @SecurityRequirement(name = "bearerAuth")
@@ -54,5 +59,21 @@ public class RecursoController {
 						.toList();
 
 		return ResponseEntity.ok(recursos);
+	}
+
+	@GetMapping("/ong/{usernameResponsable}")
+	public ResponseEntity<List<RecursoResponse>> listarPorOng(@PathVariable String usernameResponsable) {
+		return ResponseEntity.ok(recursoService.listarPorUsernameOng(usernameResponsable));
+	}
+
+	@PostMapping
+	public ResponseEntity<RecursoResponse> crearRecurso(@Valid @RequestBody CrearRecursoRequest request) {
+		return ResponseEntity.status(HttpStatus.CREATED).body(recursoService.crearOIncrementarRecurso(request));
+	}
+
+	@PostMapping("/liberar-lote")
+	public ResponseEntity> liberarLote(@RequestBody List<LiberarRequest> requests) {
+		recursoService.liberarLote(requests);
+		return ResponseEntity.ok(Map.of("liberados", requests.size(), "mensaje", "Recursos liberados correctamente"));
 	}
 }
