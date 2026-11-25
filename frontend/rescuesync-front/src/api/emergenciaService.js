@@ -48,11 +48,20 @@ export async function enviarDecisionCoordinador(emergenciaId, decision) {
 	})
 	return response.data
 }
-
-export async function getOfertasValidadas(emergenciaId) {
-	const response = await api.get(`/emergencias/${emergenciaId}/ofertas-validadas`)
-	return response.data
-}
+// NOTA: los dos servicios siguientes necesitan endpoints que todavía faltan en el back
+// Contrato esperado:
+//   GET  /emergencias/{id}/ofertas-validadas
+//        -> [{ id, loteId, ongNombre, recursoOfrecido, cantidadOfrecida, observaciones,
+//              nivelHabilitacion, tipoLote }]   (tipoLote: 'PRINCIPAL' | 'APOYO')
+//   POST /emergencias/{id}/adjudicar   body: { ofertaIds: [1, 2, 3] }
+//        -> EmergenciaDetalleDto actualizado (estado ADJUDICADA)
+export const getOfertasValidadas = async (emergenciaId) => {
+  const url = emergenciaId
+    ? `/emergencias/${emergenciaId}/ofertas-validadas`
+    : '/ofertas/validadas';
+  const response = await api.get(url);
+  return response.data;
+};
 
 export async function adjudicarOfertas(emergenciaId, ofertaIds) {
 	const response = await api.post(`/emergencias/${emergenciaId}/adjudicar`, { ofertaIds })
@@ -61,5 +70,15 @@ export async function adjudicarOfertas(emergenciaId, ofertaIds) {
 
 export async function finalizarEmergencia(emergenciaId) {
 	const response = await api.patch(`/emergencias/${emergenciaId}/finalizar`)
+	return response.data
+}
+
+export async function getEstadoMonitoreo(emergenciaId) {
+	const response = await api.get(`/emergencias/${emergenciaId}/estado-monitoreo`)
+	return response.data
+}
+
+export async function completarMonitoreo(emergenciaId) {
+	const response = await api.post(`/emergencias/${emergenciaId}/completar-monitoreo`)
 	return response.data
 }

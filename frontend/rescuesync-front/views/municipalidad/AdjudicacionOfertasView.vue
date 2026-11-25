@@ -264,7 +264,16 @@ onMounted(cargarEmergencias)
 										<span class="offer-title">{{ oferta.ongNombre }}</span>
 										<span class="offer-detail">{{ oferta.recursoOfrecido }}</span>
 										<span v-if="oferta.observaciones" class="offer-detail">{{ oferta.observaciones }}</span>
-										<span v-if="oferta.nivelHabilitacion || oferta.tipoLote" class="badges">
+										<span class="badges">
+											<span v-if="oferta.esConsorcio" class="badge apoyo">
+												Consorcio
+											</span>
+											<span v-if="oferta.nivelCompetencia" class="badge">
+												Nivel {{ oferta.nivelCompetencia }}
+											</span>
+											<span v-if="oferta.nivelRiesgo" class="badge">
+												Riesgo: {{ oferta.nivelRiesgo }}
+											</span>
 											<span v-if="oferta.tipoLote" class="badge" :class="{ apoyo: oferta.tipoLote === 'APOYO' }">
 												{{ oferta.tipoLote === 'APOYO' ? 'Lote de apoyo' : 'Lote principal' }}
 											</span>

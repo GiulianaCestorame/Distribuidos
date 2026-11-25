@@ -19,24 +19,6 @@ const baseUrl = import.meta.env.BASE_URL
 const routes = [
   { path: '/', name: 'login', component: Login },
   {
-    path: '/municipalidad',
-    name: 'panel-municipio',
-    component: PanelPrincipalMunicipio,
-    meta: { requiresAuth: true, rolesPermitidos: ['OPERADOR_MUNICIPAL'] }
-  },
-  {
-    path: '/municipalidad/emergencias/nueva',
-    name: 'alta-emergencia',
-    component: AltaEmergenciaView,
-    meta: { requiresAuth: true, rolesPermitidos: ['OPERADOR_MUNICIPAL'] }
-  },
-  {
-    path: '/municipalidad/adjudicacion',
-    name: 'adjudicacion-ofertas',
-    component: AdjudicacionOfertasView,
-    meta: { requiresAuth: true, rolesPermitidos: ['OPERADOR_MUNICIPAL'] }
-  },
-  {
     path: '/centro-coordinador/lotes',
     name: 'publicacion-lotes',
     component: PublicacionLotesView,
@@ -90,6 +72,18 @@ const routes = [
     component: OfertasValidadasView,
     meta: { requiresAuth: true, rolesPermitidos: ['OPERADOR_MUNICIPAL'] }
   },
+  {
+    path: '/municipalidad/adjudicacion',
+    name: 'adjudicacion-ofertas-municipalidad',
+    component: AdjudicacionOfertasView,
+    meta: { requiresAuth: true, rolesPermitidos: ['OPERADOR_MUNICIPAL'] }
+  },
+  {
+    path: '/municipalidad/emergencias/nueva',
+    name: 'alta-emergencia',
+    component: AltaEmergenciaView,
+    meta: { requiresAuth: true, rolesPermitidos: ['OPERADOR_MUNICIPAL'] }
+  },
 ]
 
 export const router = createRouter({
@@ -113,7 +107,7 @@ router.beforeEach((to, from, next) => {
   if (to.name == 'login' && token) {
     if (userRole == 'REPRESENTANTE_ONG') { return next({ name: "panel-ong" }) }
     else if (userRole == 'CENTRO_COORDINADOR') { return next({ name: "publicacion-lotes" }) }
-    else if (userRole == 'OPERADOR_MUNICIPAL') { return next({ name: 'panel-municipio' }) }
+    else if (userRole == 'OPERADOR_MUNICIPAL') { return next({ name: 'panel-municipalidad' }) }
     else if (userRole === 'DIRECTIVO') { return next({ name: 'dashboard-directivo' }) }
   }
 
@@ -121,7 +115,7 @@ router.beforeEach((to, from, next) => {
   if (to.meta.rolesPermitidos && !to.meta.rolesPermitidos.includes(userRole)) {
     if (userRole === 'REPRESENTANTE_ONG') return next({ name: 'panel-ong' }) // Redirigir al usuario con rol ONG a la página que puede ver.
     else if (userRole == 'CENTRO_COORDINADOR') { return next({ name: "publicacion-lotes" }) }
-    else if (userRole == 'OPERADOR_MUNICIPAL') { return next({ name: 'panel-municipio' }) }
+    else if (userRole == 'OPERADOR_MUNICIPAL') { return next({ name: 'panel-municipalidad' }) }
     else if (userRole === 'DIRECTIVO') { return next({ name: 'dashboard-directivo' }) }
 
     // Si no se reconoce el rol...

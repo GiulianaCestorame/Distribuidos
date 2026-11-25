@@ -16,7 +16,7 @@
 
 			<p class="intro">
 				Consultá las convocatorias disponibles, respondé invitaciones
-				a consorcios y seguí el estado de tus ofertas de ayuda.
+				a consorcios y cerrá tus actividades adjudicadas al finalizarlas.
 			</p>
 
 			<!-- SECCIÓN 01: CONVOCATORIAS ABIERTAS -->
@@ -184,7 +184,6 @@
 							</span>
 						</div>
 
-						<!-- Aviso explícito cuando la convocatoria ya no está abierta -->
 						<div v-if="esInvitacionVencida(inv)" class="expired-box">
 							<p class="expired-notice">
 								<strong>La invitación venció:</strong>
@@ -203,7 +202,6 @@
 							</div>
 						</div>
 
-						<!-- Formulario de aporte al aceptar -->
 						<div v-else-if="invitacionActivaId === inv.id" class="accept-form">
 							<h4>Definí el aporte de tu organización al consorcio</h4>
 
@@ -277,7 +275,6 @@
 							</div>
 						</div>
 
-						<!-- Botones iniciales Aceptar / Rechazar -->
 						<div v-else class="consortium-actions">
 							<button
 								type="button"
@@ -301,43 +298,39 @@
 				</div>
 			</section>
 
-			<!-- SECCIÓN 03: ADJUDICACIONES Y ESTADO DE OFERTAS -->
+			<!-- SECCIÓN 03: ADJUDICACIONES Y CIERRE DE ACTIVIDAD -->
 			<section class="notifications-section">
 				<div class="section-header">
 					<div>
-						<p class="section-kicker">Adjudicaciones</p>
+						<p class="section-kicker">Adjudicaciones y cierre</p>
 						<h2>Estado de tus ofertas</h2>
 					</div>
 
 					<span class="section-index">03</span>
 				</div>
 
+				<p v-if="mensajeAdjudicacion" class="status-message success-message">
+					{{ mensajeAdjudicacion }}
+				</p>
+
+				<p v-if="errorAdjudicacion" class="status-message error-message">
+					{{ errorAdjudicacion }}
+				</p>
+
 				<div v-if="cargandoOfertas" class="status-message">
-					Consultando el estado de tus ofertas...
+					Consultando estado de tus ofertas...
 				</div>
 
 				<div v-else-if="errorOfertas" class="status-message error-message">
-					<strong>No se pudieron cargar tus ofertas.</strong>
+					<strong>No se pudo consultar el estado de tus ofertas.</strong>
 					<p>{{ errorOfertas }}</p>
-
-					<button
-						type="button"
-						class="primary-button"
-						@click="cargarMisOfertas"
-					>
-						Reintentar
-					</button>
 				</div>
 
-				<div
-					v-else-if="misOfertas.length === 0"
-					class="empty-state"
-				>
-					<strong>Todavía no registraste ofertas.</strong>
+				<div v-else-if="misOfertas.length === 0" class="empty-state">
+					<strong>Todavía no presentaste ofertas.</strong>
 					<p>
-						Cuando envíes una oferta o te unas a un consorcio,
-						vas a poder seguir desde acá si fue adjudicada, está en ejecución
-						o finalizada.
+						Cuando envíes propuestas para cubrir lotes de una emergencia,
+						vas a recibir acá la notificación si resultan adjudicadas.
 					</p>
 				</div>
 
@@ -346,46 +339,63 @@
 						v-for="oferta in misOfertas"
 						:key="oferta.id"
 						class="notification-item"
+						:class="{ 'offer-adjudicated-row': esAdjudicada(oferta) }"
 					>
 						<span
 							class="notification-icon"
-							:class="iconoPorEstadoOferta(oferta)"
+							:class="iconoClaseOferta(oferta)"
 							aria-hidden="true"
 						>
-							{{ simboloPorEstadoOferta(oferta) }}
+							{{ esAdjudicada(oferta) ? '✓' : '•' }}
 						</span>
 
 						<div class="notification-content">
 							<strong>
-								{{ descripcionEstadoOferta(oferta) }} — {{ oferta.recursoOfrecido }}
+								{{ tituloNotificacionOferta(oferta) }}
 							</strong>
 
 							<p>
-								Oferta #{{ oferta.id }} ({{ oferta.ongNombre }}) por
-								<strong>{{ oferta.cantidadOfrecida }}</strong> unidades para el Lote #{{ oferta.loteId }}.
-							</p>
-
-							<p v-if="oferta.habilitada === false" class="warning-inline">
-								Observación de validación: {{ oferta.observacionesValidacion || 'ONG no habilitada para adjudicación.' }}
-							</p>
-
-							<p v-else-if="oferta.observaciones">
-								{{ oferta.observaciones }}
+								{{ descripcionNotificacionOferta(oferta) }}
 							</p>
 
 							<div class="notification-details">
-								<span>Oferta #{{ oferta.id }}</span>
-								<span>Lote #{{ oferta.loteId }}</span>
-								<span v-if="oferta.esConsorcio">Modalidad: Consorcio</span>
-								<span v-if="oferta.fechaCreacion">
-									Registrada: {{ formatearFecha(oferta.fechaCreacion) }}
+								<span v-if="oferta.emergenciaId">
+									Emergencia #{{ oferta.emergenciaId }} · {{ oferta.zonaAfectada }}
+								</span>
+								<span v-if="oferta.loteNombre">
+									Lote: {{ oferta.loteNombre }}
+								</span>
+								<span>
+									Aporte: {{ oferta.cantidadOfrecida }} {{ oferta.unidadMedida || 'unidades' }} ({{ oferta.recursoOfrecido }})
+								</span>
+								<span v-if="oferta.esConsorcio">
+									Modalidad: Consorcio
+								</span>
+							</div>
+
+							<div
+								v-if="oferta.estado === 'ADJUDICADA' || oferta.estado === 'EN_EJECUCION'"
+								class="offer-cta"
+							>
+								<button
+									v-if="esTitularOferta(oferta)"
+									type="button"
+									class="finish-button"
+									:disabled="finalizandoOfertaId === oferta.id"
+									@click="cerrarActividadAdjudicada(oferta)"
+								>
+									{{ finalizandoOfertaId === oferta.id ? 'Finalizando actividad...' : 'Marcar actividad como finalizada' }}
+								</button>
+
+								<span v-else class="consortium-owner-note">
+									Actividad en curso · El cierre lo confirma la ONG titular.
 								</span>
 							</div>
 						</div>
 
 						<span
 							class="notification-status"
-							:class="claseBadgeOferta(oferta)"
+							:class="badgeClaseOferta(oferta)"
 						>
 							{{ etiquetaEstadoOferta(oferta) }}
 						</span>
@@ -401,10 +411,15 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { getConvocatorias } from '@/api/emergenciaService.js'
 import { getRecursosDisponibles } from '@/api/inventarioService.js'
-import { getMisInvitaciones, responderInvitacion } from '@/api/ofertaService.js'
+import {
+	finalizarOferta,
+	getMisInvitaciones,
+	getOfertas,
+	responderInvitacion,
+} from '@/api/ofertaService.js'
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8081'
 
@@ -425,6 +440,19 @@ const errorConsorcio = ref('')
 const misOfertas = ref([])
 const cargandoOfertas = ref(false)
 const errorOfertas = ref('')
+const finalizandoOfertaId = ref(null)
+const mensajeAdjudicacion = ref('')
+const errorAdjudicacion = ref('')
+
+const usuarioActual = computed(() => {
+	const token = localStorage.getItem('auth_token')
+	if (!token) return ''
+	try {
+		return JSON.parse(atob(token.split('.')[1])).sub || ''
+	} catch {
+		return ''
+	}
+})
 
 const formRespuesta = reactive({
 	recursoOfrecido: '',
@@ -433,11 +461,68 @@ const formRespuesta = reactive({
 	esConsumible: false,
 })
 
+function esTitularOferta(oferta) {
+	return Boolean(oferta.ongUsuario && oferta.ongUsuario === usuarioActual.value)
+}
+
 function esInvitacionVencida(inv) {
 	return Boolean(
 		inv.emergenciaEstado &&
 		inv.emergenciaEstado !== 'CONVOCATORIA_ABIERTA'
 	)
+}
+
+function esAdjudicada(oferta) {
+	return ['ADJUDICADA', 'EN_EJECUCION', 'FINALIZADA'].includes(oferta.estado)
+}
+
+function esNoSeleccionada(oferta) {
+	return oferta.estado === 'REGISTRADA'
+		&& ['ADJUDICADA', 'FINALIZADA'].includes(oferta.emergenciaEstado)
+}
+
+function tituloNotificacionOferta(oferta) {
+	if (oferta.estado === 'ADJUDICADA') return '¡Tu oferta fue adjudicada por el Municipio!'
+	if (oferta.estado === 'EN_EJECUCION') return 'Oferta adjudicada en ejecución'
+	if (oferta.estado === 'FINALIZADA') return 'Actividad adjudicada finalizada'
+	if (esNoSeleccionada(oferta)) return 'Oferta no seleccionada en la adjudicación'
+	return 'Oferta registrada en evaluación'
+}
+
+function descripcionNotificacionOferta(oferta) {
+	if (oferta.estado === 'ADJUDICADA') {
+		return `El Municipio seleccionó la propuesta de ${oferta.ongNombre} para cubrir el lote "${oferta.loteNombre || '#' + oferta.loteId}". Marcá la actividad como finalizada cuando concluyas la entrega.`
+	}
+	if (oferta.estado === 'EN_EJECUCION') {
+		return `La propuesta de ${oferta.ongNombre} se encuentra actualmente en ejecución.`
+	}
+	if (oferta.estado === 'FINALIZADA') {
+		return 'La actividad fue marcada como completada y los recursos comprometidos fueron liberados.'
+	}
+	if (esNoSeleccionada(oferta)) {
+		return `La emergencia en ${oferta.zonaAfectada || 'la zona'} ya fue adjudicada a otras propuestas.`
+	}
+	return `Tu propuesta para "${oferta.loteNombre || 'Lote #' + oferta.loteId}" está registrada y pendiente de adjudicación.`
+}
+
+function etiquetaEstadoOferta(oferta) {
+	if (oferta.estado === 'ADJUDICADA') return 'Adjudicada'
+	if (oferta.estado === 'EN_EJECUCION') return 'En ejecución'
+	if (oferta.estado === 'FINALIZADA') return 'Finalizada'
+	if (esNoSeleccionada(oferta)) return 'No seleccionada'
+	return 'En evaluación'
+}
+
+function iconoClaseOferta(oferta) {
+	if (esAdjudicada(oferta)) return 'notification-icon-green'
+	if (esNoSeleccionada(oferta)) return 'notification-icon-red'
+	return 'notification-icon-amber'
+}
+
+function badgeClaseOferta(oferta) {
+	if (esAdjudicada(oferta)) return 'status-adjudicated'
+	if (esNoSeleccionada(oferta)) return 'status-expired'
+	return ''
 }
 
 function extraerMensajeError(err, fallback) {
@@ -528,87 +613,46 @@ async function cargarMisOfertas() {
 	errorOfertas.value = ''
 
 	try {
-		const token = localStorage.getItem('auth_token')
-		const res = await fetch(`${API_BASE_URL}/ofertas/mias`, {
-			headers: token ? { Authorization: `Bearer ${token}` } : {},
-		})
-
-		if (!res.ok) {
-			const texto = await res.text()
-			throw new Error(texto || `Error HTTP ${res.status}`)
-		}
-
-		const data = await res.json()
+		const data = await getOfertas()
 		misOfertas.value = Array.isArray(data) ? data : []
 	} catch (err) {
-		console.error('Error al cargar ofertas de la ONG:', err)
 		errorOfertas.value = extraerMensajeError(
 			err,
-			'No se pudo consultar el estado de tus ofertas.'
+			'No se pudieron consultar tus ofertas.'
 		)
 	} finally {
 		cargandoOfertas.value = false
 	}
 }
 
-function etiquetaEstadoOferta(oferta) {
-	if (oferta.habilitada === false) return 'No habilitada'
-	const estados = {
-		REGISTRADA: 'En evaluación',
-		ADJUDICADA: 'Adjudicada',
-		EN_EJECUCION: 'En ejecución',
-		FINALIZADA: 'Finalizada',
-	}
-	return estados[oferta.estado] || oferta.estado
-}
+async function cerrarActividadAdjudicada(oferta) {
+	finalizandoOfertaId.value = oferta.id
+	mensajeAdjudicacion.value = ''
+	errorAdjudicacion.value = ''
 
-function descripcionEstadoOferta(oferta) {
-	if (oferta.habilitada === false) return 'Oferta observada en validación'
-	const textos = {
-		REGISTRADA: 'Oferta registrada',
-		ADJUDICADA: 'Oferta adjudicada',
-		EN_EJECUCION: 'Oferta en ejecución',
-		FINALIZADA: 'Actividad finalizada',
-	}
-	return textos[oferta.estado] || 'Estado de oferta'
-}
+	try {
+		const res = await finalizarOferta(oferta.id)
 
-function claseBadgeOferta(oferta) {
-	if (oferta.habilitada === false) return 'status-expired'
-	if (oferta.estado === 'ADJUDICADA' || oferta.estado === 'EN_EJECUCION') {
-		return 'status-adjudicada'
-	}
-	if (oferta.estado === 'FINALIZADA') {
-		return 'status-finalizada'
-	}
-	return ''
-}
+		const idx = misOfertas.value.findIndex((o) => o.id === oferta.id)
+		if (idx !== -1) {
+			misOfertas.value[idx] = {
+				...misOfertas.value[idx],
+				estado: res.estado || 'FINALIZADA',
+				emergenciaEstado: res.emergenciaEstado || misOfertas.value[idx].emergenciaEstado,
+				fechaFinalizacion: res.fechaFinalizacion,
+			}
+		}
 
-function iconoPorEstadoOferta(oferta) {
-	if (oferta.habilitada === false) return 'notification-icon-red'
-	if (oferta.estado === 'ADJUDICADA' || oferta.estado === 'EN_EJECUCION' || oferta.estado === 'FINALIZADA') {
-		return 'notification-icon-green'
+		mensajeAdjudicacion.value =
+			res.mensaje || 'Actividad marcada como finalizada y recursos liberados correctamente.'
+	} catch (err) {
+		errorAdjudicacion.value = extraerMensajeError(
+			err,
+			'No se pudo marcar la actividad como finalizada.'
+		)
+	} finally {
+		finalizandoOfertaId.value = null
 	}
-	return 'notification-icon-amber'
-}
-
-function simboloPorEstadoOferta(oferta) {
-	if (oferta.habilitada === false) return '!'
-	if (oferta.estado === 'ADJUDICADA' || oferta.estado === 'EN_EJECUCION' || oferta.estado === 'FINALIZADA') {
-		return '✓'
-	}
-	return '•'
-}
-
-function formatearFecha(fechaIso) {
-	if (!fechaIso) return ''
-	const d = new Date(fechaIso)
-	if (Number.isNaN(d.getTime())) return fechaIso
-	return d.toLocaleDateString('es-AR', {
-		day: '2-digit',
-		month: '2-digit',
-		year: 'numeric',
-	})
 }
 
 function abrirFormularioAceptar(inv) {
@@ -719,12 +763,7 @@ async function rechazar(inv) {
 }
 
 onMounted(async () => {
-	await cargarMiOng()
-	await Promise.all([
-		cargarConvocatorias(),
-		cargarInvitaciones(),
-		cargarMisOfertas(),
-	])
+	await Promise.all([cargarConvocatorias(), cargarInvitaciones(), cargarMisOfertas()])
 })
 </script>
 
@@ -855,6 +894,13 @@ h1 {
 
 .notification-item:last-child {
 	border-bottom: 0;
+}
+
+.offer-adjudicated-row {
+	padding-left: 14px;
+	padding-right: 14px;
+	border-left: 3px solid #52785f;
+	background: #f4f9f5;
 }
 
 .consortium-card {
@@ -1028,9 +1074,45 @@ h1 {
 	white-space: nowrap;
 }
 
+.status-adjudicated {
+	color: #2f6a47;
+	background: #dff0e4;
+}
+
 .status-expired {
 	color: #8b4d4d;
 	background: #f9eeee;
+}
+
+.offer-cta {
+	margin-top: 12px;
+}
+
+.finish-button {
+	padding: 10px 16px;
+	border: 1px solid #173b32;
+	border-radius: 4px;
+	background: #173b32;
+	color: #fffefa;
+	font-family: inherit;
+	font-size: 11px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.finish-button:hover:not(:disabled) {
+	background: #245145;
+}
+
+.finish-button:disabled {
+	opacity: 0.6;
+	cursor: not-allowed;
+}
+
+.consortium-owner-note {
+	color: #6d7b73;
+	font-size: 11px;
+	font-style: italic;
 }
 
 .status-message,

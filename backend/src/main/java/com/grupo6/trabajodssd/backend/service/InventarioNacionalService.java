@@ -31,25 +31,26 @@ public class InventarioNacionalService {
     private String password;
 
     public List<RecursoInventarioDto> listarRecursos() {
-        String token = obtenerToken();
+        try {
+            String token = obtenerToken();
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setBearerAuth(token);
+            HttpHeaders headers = new HttpHeaders();
+            headers.setBearerAuth(token);
 
-        HttpEntity<Void> entity = new HttpEntity<>(headers);
+            HttpEntity<Void> entity = new HttpEntity<>(headers);
 
-        RecursoInventarioDto[] recursos = restTemplate.exchange(
-                apiCloudUrl + "/api/recursos",
-                HttpMethod.GET,
-                entity,
-                RecursoInventarioDto[].class
-        ).getBody();
+            RecursoInventarioDto[] recursos = restTemplate.exchange(
+                    apiCloudUrl + "/api/recursos",
+                    HttpMethod.GET,
+                    entity,
+                    RecursoInventarioDto[].class
+            ).getBody();
 
-        if (recursos == null) {
+            return recursos != null ? Arrays.asList(recursos) : List.of();
+        } catch (Exception e) {
+            log.error("No se pudo obtener el inventario desde API Cloud ({}): {}", apiCloudUrl, e.getMessage());
             return List.of();
         }
-
-        return Arrays.asList(recursos);
     }
 
     public void validarDisponibilidadRecurso(Long recursoNacionalId, Integer cantidadSolicitada) {

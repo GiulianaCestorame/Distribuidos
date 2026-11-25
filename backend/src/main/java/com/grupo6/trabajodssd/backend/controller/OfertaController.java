@@ -198,4 +198,17 @@ public class OfertaController {
         return ResponseEntity.ok(ofertaService.obtenerOfertasValidadasPorLote(loteId));
     }
 
+    @GetMapping("/ofertas/mias/adjudicadas")
+    public ResponseEntity<?> obtenerMisOfertasAdjudicadas(
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        String ongUsuario = obtenerUsuario(authHeader);
+
+        if (ongUsuario == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body("Se requiere autenticación para consultar las adjudicaciones de la ONG.");
+        }
+
+        return ResponseEntity.ok(ofertaService.obtenerMisOfertasAdjudicadas(ongUsuario));
+    }
+
 }
