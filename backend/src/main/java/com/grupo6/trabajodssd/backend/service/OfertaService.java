@@ -523,16 +523,4 @@ public class OfertaService {
                         new IllegalStateException("No se encontró tu participación aceptada en esta oferta.")
                 );
     }
-
-        private String normalizarNombreOng(String nombreRaw, String usuarioRaw) {
-                String base = (nombreRaw != null && !nombreRaw.isBlank()) ? nombreRaw.trim() : "";
-                String clave = base.toLowerCase();
-                String user = usuarioRaw != null ? usuarioRaw.trim().toLowerCase() : "";
-
-                if (clave.equals("carlos.ong") || clave.equals("cruzroja") || clave.equals("cruz roja")
-                        || (clave.isEmpty() && (user.equals("carlos.ong") || user.equals("cruzroja")))) {
-                return "Cruz Roja Argentina";
-                }
-        return base;
-    }
 }

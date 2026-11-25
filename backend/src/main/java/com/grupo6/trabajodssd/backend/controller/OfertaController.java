@@ -5,7 +5,6 @@ import com.grupo6.trabajodssd.backend.dto.OfertaRequestDto;
 import com.grupo6.trabajodssd.backend.dto.OfertaRespuestaInvitacionDto;
 import com.grupo6.trabajodssd.backend.dto.OfertaResponseDto;
 import com.grupo6.trabajodssd.backend.jwt.JwtUtil;
-import com.grupo6.trabajodssd.backend.models.OfertaParticipante;
 import com.grupo6.trabajodssd.backend.service.OfertaService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
