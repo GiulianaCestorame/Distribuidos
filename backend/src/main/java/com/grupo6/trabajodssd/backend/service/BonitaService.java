@@ -3,11 +3,16 @@ package com.grupo6.trabajodssd.backend.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.log4j.Log4j2;
+
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 
 @Service
@@ -128,6 +133,24 @@ public class BonitaService {
                 logout(authHeaders);
             }
         }
+    }
+
+    public List<String> obtenerRolesUsuario(HttpHeaders auth, String username) throws Exception {
+        String userId = buscarIdUsuario(auth, username);
+        String url = BONITA_URL + "/API/identity/membership?p=0&c=50&f=user_id=" + userId + "&d=role_id";
+        ResponseEntity<String> res = rest.exchange(url, HttpMethod.GET, new HttpEntity<>(auth), String.class);
+        JsonNode root = json.readTree(res.getBody());
+
+        List<String> roles = new ArrayList<>();
+        if (root != null && root.isArray()) {
+            for (JsonNode membership : root) {
+                JsonNode roleNode = membership.get("role_id");
+                if (roleNode != null && roleNode.hasNonNull("name")) {
+                    roles.add(roleNode.get("name").asText());
+                }
+            }
+        }
+        return roles;
     }
 
     // =========================================================

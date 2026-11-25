@@ -9,32 +9,34 @@ import org.springframework.stereotype.Component;
 import java.nio.charset.StandardCharsets;
 import java.security.Key;
 import java.util.Date;
+import java.util.List;
 
 @Component
 public class JwtUtil {
 
     private Key key;
-    // La clave DEBE tener al menos 32 caracteres (256 bits) para HS256
     private final String secretKey = "very-secret-key-change-in-production-must-be-long-enough";
 
     @PostConstruct
     public void init() {
-        // Se convierte el String directamente a bytes UTF-8 sin exigir formato Base64
         this.key = Keys.hmacShaKeyFor(secretKey.getBytes(StandardCharsets.UTF_8));
     }
 
-    // Modificá generateToken para que reciba también el password:
     public String generateToken(String username, String password) {
+        return generateToken(username, password, List.of());
+    }
+
+    public String generateToken(String username, String password, List<String> roles) {
         return Jwts.builder()
                 .setSubject(username)
                 .claim("password", password)
+                .claim("roles", roles != null ? roles : List.of())
                 .setIssuedAt(new Date())
-                .setExpiration(new Date(System.currentTimeMillis() + 1000 * 60 * 60 * 24))
+                .setExpiration(new Date(System.currentTimeMillis() + 1000L * 60 * 60 * 24))
                 .signWith(key, SignatureAlgorithm.HS256)
                 .compact();
     }
 
-    // Agregá este método nuevo abajo de extractUsername:
     public String extractPassword(String token) {
         return Jwts.parserBuilder()
                 .setSigningKey(key)
@@ -51,6 +53,17 @@ public class JwtUtil {
                 .parseClaimsJws(token)
                 .getBody()
                 .getSubject();
+    }
+
+    @SuppressWarnings("unchecked")
+    public List<String> extractRoles(String token) {
+        List<String> roles = Jwts.parserBuilder()
+                .setSigningKey(key)
+                .build()
+                .parseClaimsJws(token)
+                .getBody()
+                .get("roles", List.class);
+        return roles != null ? roles : List.of();
     }
 
     public boolean validateToken(String token, String username) {

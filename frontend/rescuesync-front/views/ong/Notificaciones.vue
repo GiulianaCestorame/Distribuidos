@@ -301,7 +301,7 @@
 				</div>
 			</section>
 
-			<!-- SECCIÓN 03: ADJUDICACIONES -->
+			<!-- SECCIÓN 03: ADJUDICACIONES Y ESTADO DE OFERTAS -->
 			<section class="notifications-section">
 				<div class="section-header">
 					<div>
@@ -312,17 +312,84 @@
 					<span class="section-index">03</span>
 				</div>
 
-				<div class="empty-state">
-					<strong>
-						Consulta de adjudicaciones pendiente.
-					</strong>
+				<div v-if="cargandoOfertas" class="status-message">
+					Consultando el estado de tus ofertas...
+				</div>
 
+				<div v-else-if="errorOfertas" class="status-message error-message">
+					<strong>No se pudieron cargar tus ofertas.</strong>
+					<p>{{ errorOfertas }}</p>
+
+					<button
+						type="button"
+						class="primary-button"
+						@click="cargarMisOfertas"
+					>
+						Reintentar
+					</button>
+				</div>
+
+				<div
+					v-else-if="misOfertas.length === 0"
+					class="empty-state"
+				>
+					<strong>Todavía no registraste ofertas.</strong>
 					<p>
-						El backend local todavía no expone un endpoint que
-						permita consultar qué ofertas fueron seleccionadas
-						por un municipio. Esta sección se podrá conectar
-						cuando esa funcionalidad esté disponible.
+						Cuando envíes una oferta o te unas a un consorcio,
+						vas a poder seguir desde acá si fue adjudicada, está en ejecución
+						o finalizada.
 					</p>
+				</div>
+
+				<div v-else class="notification-list">
+					<article
+						v-for="oferta in misOfertas"
+						:key="oferta.id"
+						class="notification-item"
+					>
+						<span
+							class="notification-icon"
+							:class="iconoPorEstadoOferta(oferta)"
+							aria-hidden="true"
+						>
+							{{ simboloPorEstadoOferta(oferta) }}
+						</span>
+
+						<div class="notification-content">
+							<strong>
+								{{ descripcionEstadoOferta(oferta) }} — {{ oferta.recursoOfrecido }}
+							</strong>
+
+							<p>
+								Oferta #{{ oferta.id }} ({{ oferta.ongNombre }}) por
+								<strong>{{ oferta.cantidadOfrecida }}</strong> unidades para el Lote #{{ oferta.loteId }}.
+							</p>
+
+							<p v-if="oferta.habilitada === false" class="warning-inline">
+								Observación de validación: {{ oferta.observacionesValidacion || 'ONG no habilitada para adjudicación.' }}
+							</p>
+
+							<p v-else-if="oferta.observaciones">
+								{{ oferta.observaciones }}
+							</p>
+
+							<div class="notification-details">
+								<span>Oferta #{{ oferta.id }}</span>
+								<span>Lote #{{ oferta.loteId }}</span>
+								<span v-if="oferta.esConsorcio">Modalidad: Consorcio</span>
+								<span v-if="oferta.fechaCreacion">
+									Registrada: {{ formatearFecha(oferta.fechaCreacion) }}
+								</span>
+							</div>
+						</div>
+
+						<span
+							class="notification-status"
+							:class="claseBadgeOferta(oferta)"
+						>
+							{{ etiquetaEstadoOferta(oferta) }}
+						</span>
+					</article>
 				</div>
 			</section>
 
@@ -339,6 +406,10 @@ import { getConvocatorias } from '@/api/emergenciaService.js'
 import { getRecursosDisponibles } from '@/api/inventarioService.js'
 import { getMisInvitaciones, responderInvitacion } from '@/api/ofertaService.js'
 
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8081'
+
+const miOng = ref('')
+
 const convocatorias = ref([])
 const cargando = ref(false)
 const error = ref('')
@@ -350,6 +421,10 @@ const procesandoId = ref(null)
 const invitacionActivaId = ref(null)
 const mensajeConsorcio = ref('')
 const errorConsorcio = ref('')
+
+const misOfertas = ref([])
+const cargandoOfertas = ref(false)
+const errorOfertas = ref('')
 
 const formRespuesta = reactive({
 	recursoOfrecido: '',
@@ -373,6 +448,27 @@ function extraerMensajeError(err, fallback) {
 		return err.response.data.message
 	}
 	return err?.message || fallback
+}
+
+async function cargarMiOng() {
+	const token = localStorage.getItem('auth_token')
+	if (!token) return
+
+	try {
+		const res = await fetch(`${API_BASE_URL}/ongs/mi-ong`, {
+			headers: {
+				Authorization: `Bearer ${token}`,
+			},
+		})
+		if (res.ok) {
+			const nombre = (await res.text()).trim()
+			if (nombre) {
+				miOng.value = nombre
+			}
+		}
+	} catch (err) {
+		console.warn('No se pudo obtener la ONG vinculada al usuario:', err)
+	}
 }
 
 async function cargarConvocatorias() {
@@ -406,7 +502,16 @@ async function cargarInvitaciones() {
 			getRecursosDisponibles().catch(() => [])
 		])
 		invitaciones.value = Array.isArray(dataInv) ? dataInv : []
-		catalogoNacional.value = Array.isArray(dataRec) ? dataRec : []
+
+		const listaRecursos = Array.isArray(dataRec) ? dataRec : []
+		if (miOng.value) {
+			const nombreBuscado = miOng.value.toLowerCase()
+			catalogoNacional.value = listaRecursos.filter(
+				(r) => (r.ongNombre || '').trim().toLowerCase() === nombreBuscado
+			)
+		} else {
+			catalogoNacional.value = listaRecursos
+		}
 	} catch (err) {
 		console.error('Error al cargar invitaciones:', err)
 		errorConsorcio.value = extraerMensajeError(
@@ -416,6 +521,94 @@ async function cargarInvitaciones() {
 	} finally {
 		cargandoInvitaciones.value = false
 	}
+}
+
+async function cargarMisOfertas() {
+	cargandoOfertas.value = true
+	errorOfertas.value = ''
+
+	try {
+		const token = localStorage.getItem('auth_token')
+		const res = await fetch(`${API_BASE_URL}/ofertas/mias`, {
+			headers: token ? { Authorization: `Bearer ${token}` } : {},
+		})
+
+		if (!res.ok) {
+			const texto = await res.text()
+			throw new Error(texto || `Error HTTP ${res.status}`)
+		}
+
+		const data = await res.json()
+		misOfertas.value = Array.isArray(data) ? data : []
+	} catch (err) {
+		console.error('Error al cargar ofertas de la ONG:', err)
+		errorOfertas.value = extraerMensajeError(
+			err,
+			'No se pudo consultar el estado de tus ofertas.'
+		)
+	} finally {
+		cargandoOfertas.value = false
+	}
+}
+
+function etiquetaEstadoOferta(oferta) {
+	if (oferta.habilitada === false) return 'No habilitada'
+	const estados = {
+		REGISTRADA: 'En evaluación',
+		ADJUDICADA: 'Adjudicada',
+		EN_EJECUCION: 'En ejecución',
+		FINALIZADA: 'Finalizada',
+	}
+	return estados[oferta.estado] || oferta.estado
+}
+
+function descripcionEstadoOferta(oferta) {
+	if (oferta.habilitada === false) return 'Oferta observada en validación'
+	const textos = {
+		REGISTRADA: 'Oferta registrada',
+		ADJUDICADA: 'Oferta adjudicada',
+		EN_EJECUCION: 'Oferta en ejecución',
+		FINALIZADA: 'Actividad finalizada',
+	}
+	return textos[oferta.estado] || 'Estado de oferta'
+}
+
+function claseBadgeOferta(oferta) {
+	if (oferta.habilitada === false) return 'status-expired'
+	if (oferta.estado === 'ADJUDICADA' || oferta.estado === 'EN_EJECUCION') {
+		return 'status-adjudicada'
+	}
+	if (oferta.estado === 'FINALIZADA') {
+		return 'status-finalizada'
+	}
+	return ''
+}
+
+function iconoPorEstadoOferta(oferta) {
+	if (oferta.habilitada === false) return 'notification-icon-red'
+	if (oferta.estado === 'ADJUDICADA' || oferta.estado === 'EN_EJECUCION' || oferta.estado === 'FINALIZADA') {
+		return 'notification-icon-green'
+	}
+	return 'notification-icon-amber'
+}
+
+function simboloPorEstadoOferta(oferta) {
+	if (oferta.habilitada === false) return '!'
+	if (oferta.estado === 'ADJUDICADA' || oferta.estado === 'EN_EJECUCION' || oferta.estado === 'FINALIZADA') {
+		return '✓'
+	}
+	return '•'
+}
+
+function formatearFecha(fechaIso) {
+	if (!fechaIso) return ''
+	const d = new Date(fechaIso)
+	if (Number.isNaN(d.getTime())) return fechaIso
+	return d.toLocaleDateString('es-AR', {
+		day: '2-digit',
+		month: '2-digit',
+		year: 'numeric',
+	})
 }
 
 function abrirFormularioAceptar(inv) {
@@ -483,6 +676,7 @@ async function confirmarAceptacion(inv) {
 		invitaciones.value = invitaciones.value.filter((item) => item.id !== inv.id)
 		invitacionActivaId.value = null
 		mensajeConsorcio.value = `Te uniste correctamente al consorcio de ${inv.ongTitularNombre} para el lote "${inv.loteNombre}".`
+		await cargarMisOfertas()
 	} catch (err) {
 		const msg = extraerMensajeError(
 			err,
@@ -525,7 +719,12 @@ async function rechazar(inv) {
 }
 
 onMounted(async () => {
-	await Promise.all([cargarConvocatorias(), cargarInvitaciones()])
+	await cargarMiOng()
+	await Promise.all([
+		cargarConvocatorias(),
+		cargarInvitaciones(),
+		cargarMisOfertas(),
+	])
 })
 </script>
 

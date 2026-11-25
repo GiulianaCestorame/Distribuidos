@@ -108,36 +108,46 @@
 				</div>
 
 				<div v-if="loteActual" class="form-group">
-					<label for="ongNombre">Nombre de la organización</label>
-					<div v-if="loteActual" class="form-group">
-						<label for="ongNombre">Organización oferente</label>
-						<select
-							v-if="ongsDisponibles.length > 0"
-							id="ongNombre"
-							v-model="form.ongNombre"
-							required
-						>
-							<option value="" disabled>
-								Seleccioná tu organización
-							</option>
-							<option
-								v-for="ong in ongsDisponibles"
-								:key="ong.id"
-								:value="ong.nombre"
-							>
-								{{ ong.nombre }} ({{ ong.nivelCertificacion }})
-							</option>
-						</select>
+					<label for="ongNombre">Organización oferente</label>
 
-						<input
-							v-else
-							id="ongNombre"
-							v-model="form.ongNombre"
-							type="text"
-							placeholder="Ej. Cruz Roja Argentina"
-							required
-						/>
-					</div>
+					<input
+						v-if="miOng"
+						id="ongNombre"
+						:value="miOng"
+						type="text"
+						readonly
+					/>
+
+					<select
+						v-else-if="ongsDisponibles.length > 0"
+						id="ongNombre"
+						v-model="form.ongNombre"
+						required
+					>
+						<option value="" disabled>
+							Seleccioná tu organización
+						</option>
+						<option
+							v-for="ong in ongsDisponibles"
+							:key="ong.id"
+							:value="ong.nombre"
+						>
+							{{ ong.nombre }} ({{ ong.nivelCertificacion }})
+						</option>
+					</select>
+
+					<input
+						v-else
+						id="ongNombre"
+						v-model="form.ongNombre"
+						type="text"
+						placeholder="Ej. Cruz Roja Argentina"
+						required
+					/>
+
+					<small v-if="miOng">
+						Organización vinculada a tu cuenta autenticada.
+					</small>
 				</div>
 
 				<div v-if="loteActual" class="form-group">
@@ -259,12 +269,8 @@
 				</div>
 			</form>
 
-			<RouterLink v-if="!exito" to="/ong" class="back-link">
+			<RouterLink to="/ong" class="back-link">
 				← Volver al panel principal
-			</RouterLink>
-
-			<RouterLink v-else to="/ong" class="back-link">
-				Volver al panel principal
 			</RouterLink>
 		</div>
 	</main>
@@ -273,14 +279,17 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from "vue";
 import { getConvocatorias } from "@/api/emergenciaService.js";
-import { getRecursosDisponibles, getOngsDisponibles} from "@/api/inventarioService.js";
+import { getRecursosDisponibles, getOngsDisponibles } from "@/api/inventarioService.js";
 import { crearOferta } from "@/api/ofertaService.js";
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8081";
 
 const emergencias = ref([]);
 const catalogoNacional = ref([]);
 const emergenciaSeleccionada = ref("");
 const loteSeleccionado = ref("");
 const ongsDisponibles = ref([]);
+const miOng = ref("");
 
 const cargando = ref(false);
 const error = ref("");
@@ -334,6 +343,39 @@ const maximoOfrecible = computed(() => {
 	);
 });
 
+function obtenerUsuarioDesdeJwt() {
+	const token = localStorage.getItem("auth_token");
+	if (!token) return "";
+	try {
+		const payload = JSON.parse(atob(token.split(".")[1]));
+		return payload.sub || "";
+	} catch {
+		return "";
+	}
+}
+
+async function cargarMiOng() {
+	const token = localStorage.getItem("auth_token");
+	if (!token) return;
+
+	try {
+		const res = await fetch(`${API_BASE_URL}/ongs/mi-ong`, {
+			headers: {
+				Authorization: `Bearer ${token}`,
+			},
+		});
+		if (res.ok) {
+			const nombre = (await res.text()).trim();
+			if (nombre) {
+				miOng.value = nombre;
+				form.ongNombre = nombre;
+			}
+		}
+	} catch (err) {
+		console.warn("No se pudo obtener la ONG vinculada al usuario:", err.message);
+	}
+}
+
 async function cargarEmergencias() {
 	error.value = "";
 
@@ -358,21 +400,20 @@ async function cargarCatalogoNacional() {
 			getRecursosDisponibles(),
 			getOngsDisponibles(),
 		]);
-		catalogoNacional.value = Array.isArray(recursos) ? recursos : [];
+
+		const listaRecursos = Array.isArray(recursos) ? recursos : [];
+		if (miOng.value) {
+			const nombreBuscado = miOng.value.toLowerCase();
+			catalogoNacional.value = listaRecursos.filter(
+				(r) => (r.ongNombre || "").trim().toLowerCase() === nombreBuscado
+			);
+		} else {
+			catalogoNacional.value = listaRecursos;
+		}
+
 		ongsDisponibles.value = Array.isArray(ongs) ? ongs : [];
 	} catch (err) {
 		console.warn("No se pudo cargar el catálogo nacional:", err.message);
-	}
-}
-
-function obtenerUsuarioDesdeJwt() {
-	const token = localStorage.getItem("auth_token");
-	if (!token) return "";
-	try {
-		const payload = JSON.parse(atob(token.split(".")[1]));
-		return payload.sub || "";
-	} catch {
-		return "";
 	}
 }
 
@@ -402,7 +443,7 @@ function onSeleccionarRecursoNacional() {
 		return;
 	}
 
-	if (rec.ongNombre) {
+	if (!miOng.value && rec.ongNombre) {
 		form.ongNombre = rec.ongNombre;
 	}
 
@@ -437,7 +478,8 @@ async function registrarOferta() {
 		return;
 	}
 
-	if (!form.ongNombre.trim()) {
+	const ongFinal = (miOng.value || form.ongNombre).trim();
+	if (!ongFinal) {
 		error.value = "El nombre de la ONG es obligatorio.";
 		return;
 	}
@@ -479,7 +521,7 @@ async function registrarOferta() {
 
 	try {
 		await crearOferta(loteActual.value.id, {
-			ongNombre: form.ongNombre.trim(),
+			ongNombre: ongFinal,
 			recursoOfrecido: form.recursoOfrecido.trim(),
 			cantidadOfrecida: form.cantidadOfrecida,
 			observaciones: form.observaciones.trim(),
@@ -490,7 +532,7 @@ async function registrarOferta() {
 		exito.value = "La oferta fue registrada correctamente.";
 
 		const loteActualId = loteActual.value.id;
-		form.ongNombre = obtenerUsuarioDesdeJwt();
+		form.ongNombre = miOng.value || obtenerUsuarioDesdeJwt();
 		form.recursoOfrecido = "";
 		form.cantidadOfrecida = null;
 		form.observaciones = "";
@@ -518,6 +560,7 @@ async function registrarOferta() {
 }
 
 onMounted(async () => {
+	await cargarMiOng();
 	await Promise.all([cargarEmergencias(), cargarCatalogoNacional()]);
 });
 </script>
