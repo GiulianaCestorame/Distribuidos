@@ -1,5 +1,6 @@
 package com.grupo6.trabajodssd.api.cloud.service;
 
+import com.grupo6.trabajodssd.api.cloud.dto.LiberarRecursoItemDto;
 import com.grupo6.trabajodssd.api.cloud.model.RecursoNacional;
 import com.grupo6.trabajodssd.api.cloud.model.RecursoEstado;
 import com.grupo6.trabajodssd.api.cloud.repository.RecursoNacionalRepository;
@@ -68,6 +69,16 @@ public class RecursoService {
         recursoRepository.save(recurso);
     }
 
+
+    @Transactional
+    public void liberarRecursosEnLote(List<LiberarRecursoItemDto> items) {
+        if (items == null || items.isEmpty()) {
+            return;
+        }
+        for (LiberarRecursoItemDto item : items) {
+            liberarRecurso(item.recursoId(), item.cantidad(), item.esConsumible());
+        }
+    }
 
     @Transactional(readOnly = true)
     public List<RecursoNacional> listarDisponibles() {

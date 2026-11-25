@@ -90,6 +90,15 @@ public class EmergenciaController {
         return ResponseEntity.ok(emergenciaService.obtenerConsolidadoPorCaseId(caseId));
     }
 
+
+    @Description("Monitoreo y estado de cierre por caseId ")
+    @GetMapping("/by-case/{caseId}/monitoreo")
+    public ResponseEntity<?> monitorearPorCaseId(@PathVariable String caseId) {
+        return emergenciaRepository.findByCaseId(caseId)
+                .map(e -> ResponseEntity.ok(emergenciaService.obtenerMonitoreoYEstadoCierre(e)))
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
     @GetMapping("/{id}/estado-camino-alternativo")
     public ResponseEntity<?> consultarCaminoAlternativo(
             @PathVariable Long id,
