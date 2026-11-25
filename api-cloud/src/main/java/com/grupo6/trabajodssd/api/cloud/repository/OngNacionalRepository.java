@@ -8,4 +8,5 @@ import java.util.List;
 @Repository
 public interface OngNacionalRepository extends JpaRepository<OngNacional, Long> {
     List<OngNacional> findAll();
+    Optional<OngNacional> findByUsernameResponsable(String usernameResponsable);
 }
