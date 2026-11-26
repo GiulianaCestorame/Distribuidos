@@ -5,46 +5,42 @@ import { login } from '@/api/authService.js'
 
 const router = useRouter()
 
-// VARIABLES QUE SE UTILIZAN EN EL FORMULARIO
-
-const email = ref(''); 
-const password = ref('');
-const isLoading = ref(false) // Para crearle un estado al proceso del Login
+const username = ref('')
+const password = ref('')
+const isLoading = ref(false)
 const errorMessage = ref('')
 
 const handleLogin = async () => {
-  isLoading.value = true // Comienza el proceso del Login
+  isLoading.value = true
   errorMessage.value = ''
 
-  let rolUsuario = 'OPERADOR_MUNICIPAL'
-
-  // PROVISORIO: El usuario tiene el rol que aparece en su @.
-  if (email.value.includes("@ong")) {
-    rolUsuario = 'REPRESENTANTE_ONG'
-  } else if (email.value.includes("@mun")) {
-    rolUsuario = 'OPERADOR_MUNICIPAL'
-  } else if (email.value.includes("@coo")) {
-    rolUsuario = 'CENTRO_COORDINADOR'
-  }
-
   try {
-    const data = await login(email.value, password.value)
+    const data = await login(username.value.trim(), password.value)
+    const rutas = router.getRoutes()
+    const rutaDestino = rutas.find((r) => r.meta?.isHome && r.meta?.rolesPermitidos?.includes(data?.rol))?.name
+      || rutas.find((r) => r.meta?.rolesPermitidos?.includes(data?.rol))?.name
 
-    // Guardamos el token real que viene en JwtResponse y el rol calculado por el @
-    localStorage.setItem('auth_token', data.token)
-    localStorage.setItem('user_role', rolUsuario)
-
-    console.log('Login exitoso. Token recibido.')
-
-    if (rolUsuario === 'REPRESENTANTE_ONG') {
-      router.push({ name: 'panel-ong' })
-    } else {
-      router.go(0)
+    if (!rutaDestino) {
+      errorMessage.value = 'El usuario no tiene un rol válido asignado.'
+      return
     }
 
+    localStorage.setItem('auth_token', data.token)
+    localStorage.setItem('user_role', data.rol)
+    localStorage.setItem('user_data', JSON.stringify({
+      id: data.id,
+      usuario: data.usuario,
+      nombre: data.nombre,
+      email: data.email,
+      rol: data.rol,
+    }))
+
+    await router.push({ name: rutaDestino })
   } catch (error) {
     if (error.response?.status === 401 || error.response?.status === 403) {
-      errorMessage.value = 'Usuario o contraseña inválidos.'
+      errorMessage.value = typeof error.response?.data === 'string' && error.response.data
+        ? error.response.data
+        : 'Usuario o contraseña inválidos.'
     } else {
       errorMessage.value = error.message
     }
@@ -98,18 +94,18 @@ const handleLogin = async () => {
           <form class="login-form" @submit.prevent="handleLogin">
 
             <div class="form-group">
-              <label for="email">Correo electrónico</label>
-              <input
-                id="email"
-                v-model="email"
-                name="email"
-                type="email"
-                autocomplete="username"
-                placeholder="nombre@organizacion.org"
-                required
-                :disabled="isLoading"
-              >
-            </div>
+			  <label for="username">Usuario</label>
+			  <input
+				id="username"
+				v-model="username"
+				name="username"
+				type="text"
+				autocomplete="username"
+				placeholder="Ej. lucas.op"
+				required
+				:disabled="isLoading"
+			  >
+			</div>
 
             <div class="form-group">
               <label for="password">Contraseña</label>

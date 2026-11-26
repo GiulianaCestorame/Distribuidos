@@ -1,8 +1,22 @@
 <script setup>
 import { useRouter } from 'vue-router'
 import { getConvocatorias } from '@/api/emergenciaService.js'
+import { getMisInvitaciones } from '@/api/ofertaService.js'
+
+const cantidadInvitaciones = ref(0)
 
 const router = useRouter()
+
+const ongUsuarioActual = computed(() => {
+	const token = localStorage.getItem('auth_token')
+	if (!token) return 'ONG'
+	try {
+		const payload = JSON.parse(atob(token.split('.')[1]))
+		return payload.sub || 'ONG'
+	} catch {
+		return 'ONG'
+	}
+})
 
 // PROVISORIO: Esta función limpia todo dato que se tenga del usuario (auth_token, user_role)
 function logout() {
@@ -38,9 +52,11 @@ const actions = [
 	},
 	{
 		to: '/ong/notificaciones',
-		eyebrow: 'Novedades',
+		eyebrow: cantidadInvitaciones.value > 0
+			? `Novedades · ${cantidadInvitaciones.value} invitación pendiente`
+			: 'Novedades',
 		title: 'Notificaciones',
-		description: 'Enterate de nuevas solicitudes y cambios en la coordinación de ayuda.',
+		description: 'Enterate de nuevas solicitudes e invitaciones a consorcios.',
 		icon: '!',
 		tone: 'coral',
 	},
@@ -85,12 +101,30 @@ const cargarConvocatorias = async () => {
 	}
 }
 
-onMounted(cargarConvocatorias)
+onMounted(async () => {
+	await cargarConvocatorias()
+	try {
+		const inv = await getMisInvitaciones()
+		cantidadInvitaciones.value = Array.isArray(inv) ? inv.length : 0
+	} catch {
+		cantidadInvitaciones.value = 0
+	}
+})
 </script>
 
 <template>
 	<main class="ong-dashboard">
 		<header class="topbar">
+			<RouterLink class="brand-lockup" to="/ong">
+				<span class="brand-mark" aria-hidden="true">R</span>
+				<span>RescueSync</span>
+			</RouterLink>
+
+			<span class="topbar-context">
+				<span class="status-dot" aria-hidden="true"></span>
+				Sesión activa: <strong>{{ ongUsuarioActual }}</strong>
+			</span>
+
 			<button class="logout-button" @click="logout" aria-label="Cerrar sesión">
 				Cerrar sesión
 			</button>
@@ -234,7 +268,7 @@ onMounted(cargarConvocatorias)
 :global(body) { margin: 0; }
 
 .logout-button {
-  margin-left: auto; /* Empuja el botón hacia la derecha */
+  margin-left: 16px;
   background: none;
   border: 1px solid #ccd6cd;
   padding: 8px 12px;

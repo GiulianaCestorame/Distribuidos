@@ -1,6 +1,8 @@
 package com.grupo6.trabajodssd.backend.service;
 
+import com.grupo6.trabajodssd.backend.dto.OngNacionalDto;
 import com.grupo6.trabajodssd.backend.dto.RecursoInventarioDto;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -13,6 +15,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
+@Slf4j
 @Service
 public class InventarioNacionalService {
 
@@ -28,25 +31,48 @@ public class InventarioNacionalService {
     private String password;
 
     public List<RecursoInventarioDto> listarRecursos() {
-        String token = obtenerToken();
+        try {
+            String token = obtenerToken();
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setBearerAuth(token);
+            HttpHeaders headers = new HttpHeaders();
+            headers.setBearerAuth(token);
 
-        HttpEntity<Void> entity = new HttpEntity<>(headers);
+            var entity = new HttpEntity<>(headers);
 
-        RecursoInventarioDto[] recursos = restTemplate.exchange(
-                apiCloudUrl + "/api/recursos",
-                HttpMethod.GET,
-                entity,
-                RecursoInventarioDto[].class
-        ).getBody();
+            RecursoInventarioDto[] recursos = restTemplate.exchange(
+                    apiCloudUrl + "/api/recursos",
+                    HttpMethod.GET,
+                    entity,
+                    RecursoInventarioDto[].class
+            ).getBody();
 
-        if (recursos == null) {
+            return recursos != null ? Arrays.asList(recursos) : List.of();
+        } catch (Exception e) {
+            log.error("No se pudo obtener el inventario desde API Cloud ({}): {}", apiCloudUrl, e.getMessage());
             return List.of();
         }
+    }
 
-        return Arrays.asList(recursos);
+
+    public List<OngNacionalDto> listarOngsHabilitadas() {
+        try {
+            String token = obtenerToken();
+            HttpHeaders headers = new HttpHeaders();
+            headers.setBearerAuth(token);
+            var entity = new HttpEntity<>(headers);
+
+            OngNacionalDto[] ongs = restTemplate.exchange(
+                    apiCloudUrl + "/api/ongs/available",
+                    HttpMethod.GET,
+                    entity,
+                    OngNacionalDto[].class
+            ).getBody();
+
+            return ongs != null ? Arrays.asList(ongs) : List.of();
+        } catch (Exception e) {
+            log.warn("No se pudo obtener el listado de ONGs desde API Cloud: {}", e.getMessage());
+            return List.of();
+        }
     }
 
     private String obtenerToken() {
@@ -58,8 +84,7 @@ public class InventarioNacionalService {
                 "password", password
         );
 
-        HttpEntity<Map<String, String>> entity =
-                new HttpEntity<>(body, headers);
+        var entity = new HttpEntity<>(body, headers);
 
         Map<?, ?> response = restTemplate.postForObject(
                 apiCloudUrl + "/api/auth/login",

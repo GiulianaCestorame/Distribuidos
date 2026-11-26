@@ -43,6 +43,12 @@ public class Emergencia {
     @Column(nullable = false)
     private LocalDateTime fechaCreacion;
 
+    @Column(name = "fecha_cierre")
+    private LocalDateTime fechaCierre;
+
+    @Column(name = "fecha_adjudicacion") 
+    private LocalDateTime fechaAdjudicacion;
+
     @OneToMany(mappedBy = "emergencia", cascade = CascadeType.ALL, orphanRemoval = true)
     @JsonManagedReference
     private List<Lote> lotes = new ArrayList<>();
@@ -55,5 +61,13 @@ public class Emergencia {
         if (this.estado == null) {
             this.estado = EstadoEmergencia.REGISTRADA;
         }
+    }
+
+    public LocalDateTime getFechaCierre() {
+        return fechaCierre;
+    }
+
+    public void setFechaCierre(LocalDateTime fechaCierre) {
+        this.fechaCierre = fechaCierre;
     }
 }

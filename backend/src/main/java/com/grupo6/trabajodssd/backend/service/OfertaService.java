@@ -1,38 +1,57 @@
 package com.grupo6.trabajodssd.backend.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.grupo6.trabajodssd.backend.dto.FinalizarActividadResponseDto;
+import com.grupo6.trabajodssd.backend.dto.OfertaActualizacionRequestDto;
+import com.grupo6.trabajodssd.backend.dto.OfertaInvitacionRequestDto;
+import com.grupo6.trabajodssd.backend.dto.OfertaParticipanteResponseDto;
 import com.grupo6.trabajodssd.backend.dto.OfertaRequestDto;
 import com.grupo6.trabajodssd.backend.dto.OfertaResponseDto;
-import com.grupo6.trabajodssd.backend.models.Lote;
-import com.grupo6.trabajodssd.backend.models.Oferta;
+import com.grupo6.trabajodssd.backend.dto.OfertaRespuestaInvitacionDto;
+import com.grupo6.trabajodssd.backend.dto.OfertaVersionResponseDto;
+import com.grupo6.trabajodssd.backend.dto.RecursoLiberarDto;
+import com.grupo6.trabajodssd.backend.jwt.JwtUtil;
+import com.grupo6.trabajodssd.backend.models.*;
 import com.grupo6.trabajodssd.backend.models.enums.EstadoEmergencia;
-import com.grupo6.trabajodssd.backend.repositories.LoteRepository;
-import com.grupo6.trabajodssd.backend.repositories.OfertaRepository;
+import com.grupo6.trabajodssd.backend.models.enums.EstadoParticipacion;
+import com.grupo6.trabajodssd.backend.models.enums.OfertaEstado;
+import com.grupo6.trabajodssd.backend.repositories.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
-import java.util.stream.Collectors;
-
-import com.grupo6.trabajodssd.backend.dto.OfertaActualizacionRequestDto;
-import com.grupo6.trabajodssd.backend.dto.OfertaVersionResponseDto;
-import com.grupo6.trabajodssd.backend.models.OfertaVersion;
-import com.grupo6.trabajodssd.backend.repositories.OfertaVersionRepository;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class OfertaService {
-
     private final LoteRepository loteRepository;
     private final OfertaRepository ofertaRepository;
+    private final OfertaParticipanteRepository ofertaParticipanteRepository;
     private final EmergenciaService emergenciaService;
-	private final OfertaVersionRepository ofertaVersionRepository;
+    private final OfertaVersionRepository ofertaVersionRepository;
+    private final BonitaService bonitaService;
+    private final JwtUtil jwtUtil;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final OngNacionalRepository ongNacionalRepository;
+
 
     @Transactional
-    public OfertaResponseDto registrarOferta(Long loteId, OfertaRequestDto dto) {
+    public OfertaResponseDto registrarOferta(Long loteId, OfertaRequestDto dto, String ongUsuario) {
+        if (ongUsuario == null || ongUsuario.isBlank()) {
+            throw new IllegalStateException("Se requiere iniciar sesión con una cuenta de ONG para registrar ofertas.");
+        }
+
+        OngNacional ong = ongNacionalRepository.findByUsernameResponsable(ongUsuario)
+                .orElseThrow(() -> new IllegalStateException("El usuario '" + ongUsuario + "' no tiene una ONG vinculada."));
+
         Lote lote = loteRepository.findById(loteId)
                 .orElseThrow(() -> new RuntimeException("Lote no encontrado con ID: " + loteId));
 
@@ -41,15 +60,28 @@ public class OfertaService {
                     + lote.getEmergencia().getEstado());
         }
 
-        Oferta oferta = new Oferta(lote, dto.getOngNombre(), dto.getRecursoOfrecido(), dto.getCantidadOfrecida(), dto.getObservaciones());
-        Oferta guardada = ofertaRepository.save(oferta);
+        Oferta oferta = new Oferta(
+                lote,
+                ong.getNombre(),
+                dto.getRecursoOfrecido(),
+                dto.getCantidadOfrecida(),
+                dto.getObservaciones()
+        );
+        oferta.setOngUsuario(ongUsuario);
+        oferta.setEstado(OfertaEstado.REGISTRADA);
+        oferta.setRecursoNacionalId(dto.getRecursoNacionalId());
+        oferta.setEsConsumible(Boolean.TRUE.equals(dto.getEsConsumible()));
+        oferta.setHabilitada(null);
+        oferta.setObservacionesValidacion("Pendiente de validación por Sistema Nacional (Bonita BPM)");
 
-        int actualCubierto = lote.getCantidadCubierta() != null ? lote.getCantidadCubierta() : 0;
-        lote.setCantidadCubierta(actualCubierto + dto.getCantidadOfrecida());
+        int cubiertaActual = lote.getCantidadCubierta() != null ? lote.getCantidadCubierta() : 0;
+        lote.setCantidadCubierta(cubiertaActual + dto.getCantidadOfrecida());
         loteRepository.save(lote);
 
-        log.info("Oferta registrada exitosamente para el Lote ID {}. ONG: {}, Recurso: {}, Cantidad: {}",
-                loteId, dto.getOngNombre(), dto.getRecursoOfrecido(), dto.getCantidadOfrecida());
+        Oferta guardada = ofertaRepository.save(oferta);
+
+        log.info("Oferta ID {} registrada para Lote ID {} por {}. Queda pendiente de validación en Bonita BPM.",
+                guardada.getId(), loteId, ong.getNombre());
 
         return emergenciaService.mapearOfertaADto(guardada);
     }
@@ -67,90 +99,417 @@ public class OfertaService {
                 .map(emergenciaService::mapearOfertaADto)
                 .collect(Collectors.toList());
     }
-	
-	@Transactional
-	public OfertaResponseDto actualizarOferta(
-			Long ofertaId,
-			OfertaActualizacionRequestDto dto
-	) {
-		Oferta oferta = ofertaRepository.findById(ofertaId)
-				.orElseThrow(() ->
-						new IllegalArgumentException(
-								"Oferta no encontrada con ID: " + ofertaId
-						)
-				);
 
-		Lote lote = oferta.getLote();
+    @Transactional(readOnly = true)
+    public List<OfertaResponseDto> obtenerOfertasPorUsuario(String ongUsuario) {
+        return ofertaRepository.findOfertasInvolucradas(ongUsuario).stream()
+                .map(emergenciaService::mapearOfertaADto)
+                .collect(Collectors.toList());
+    }
 
-		if (lote.getEmergencia().getEstado()
-				!= EstadoEmergencia.CONVOCATORIA_ABIERTA) {
-			throw new IllegalStateException(
-					"No se puede modificar la oferta porque la convocatoria no está abierta."
-			);
-		}
+    @Transactional(readOnly = true)
+    public List<OfertaResponseDto> obtenerMisOfertasAdjudicadas(String ongUsuario) {
+        return ofertaRepository.findOfertasInvolucradas(ongUsuario).stream()
+                .filter(o -> o.getEstado() == OfertaEstado.ADJUDICADA
+                        || o.getEstado() == OfertaEstado.EN_EJECUCION
+                        || o.getEstado() == OfertaEstado.FINALIZADA)
+                .map(emergenciaService::mapearOfertaADto)
+                .collect(Collectors.toList());
+    }
 
-		ofertaVersionRepository.save(
-				OfertaVersion.builder()
-						.oferta(oferta)
-						.ongNombre(oferta.getOngNombre())
-						.recursoOfrecido(oferta.getRecursoOfrecido())
-						.cantidadOfrecida(oferta.getCantidadOfrecida())
-						.observaciones(oferta.getObservaciones())
-						.fechaModificacion(LocalDateTime.now())
-						.build()
-		);
+    @Transactional(readOnly = true)
+    public List<OfertaResponseDto> obtenerOfertasValidadas() {
+        return ofertaRepository.findByHabilitadaTrue().stream()
+                .map(emergenciaService::mapearOfertaADto)
+                .collect(Collectors.toList());
+    }
 
-		int cantidadAnterior = oferta.getCantidadOfrecida();
-		int cantidadNueva = dto.cantidadOfrecida();
+    @Transactional(readOnly = true)
+    public List<OfertaResponseDto> obtenerOfertasValidadasPorLote(Long loteId) {
+        return ofertaRepository.findByLoteIdAndHabilitadaTrue(loteId).stream()
+                .map(emergenciaService::mapearOfertaADto)
+                .collect(Collectors.toList());
+    }
 
-		int cantidadCubiertaActual = lote.getCantidadCubierta() != null
-				? lote.getCantidadCubierta()
-				: 0;
+    @Transactional
+    public OfertaResponseDto actualizarOferta(
+            Long ofertaId,
+            OfertaActualizacionRequestDto dto,
+            String ongUsuario
+    ) {
+        Oferta oferta = ofertaRepository.findById(ofertaId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException(
+                                "Oferta no encontrada con ID: " + ofertaId
+                        )
+                );
 
-		lote.setCantidadCubierta(
-				Math.max(
-						0,
-						cantidadCubiertaActual
-								- cantidadAnterior
-								+ cantidadNueva
-				)
-		);
+        boolean esTitular = oferta.getOngUsuario() != null && oferta.getOngUsuario().equals(ongUsuario);
+        boolean esParticipanteAceptado = oferta.getParticipantes().stream()
+                .anyMatch(p -> p.getOngUsuario().equals(ongUsuario)
+                        && p.getEstado() == EstadoParticipacion.ACEPTADA);
 
-		loteRepository.save(lote);
+        if (!esTitular && !esParticipanteAceptado) {
+            throw new IllegalStateException(
+                    "No tenés permisos para editar esta oferta."
+            );
+        }
 
-		oferta.setRecursoOfrecido(dto.recursoOfrecido().trim());
-		oferta.setCantidadOfrecida(cantidadNueva);
-		oferta.setObservaciones(
-				dto.observaciones() != null
-						? dto.observaciones().trim()
-						: ""
-		);
+        if (oferta.getEstado() != OfertaEstado.REGISTRADA) {
+            throw new IllegalStateException(
+                    "Solo se pueden modificar ofertas en estado REGISTRADA (estado actual: " + oferta.getEstado() + ")."
+            );
+        }
 
-		Oferta actualizada = ofertaRepository.save(oferta);
+        Lote lote = oferta.getLote();
 
-		return emergenciaService.mapearOfertaADto(actualizada);
-	}
+        if (lote.getEmergencia().getEstado()
+                != EstadoEmergencia.CONVOCATORIA_ABIERTA) {
+            throw new IllegalStateException(
+                    "No se puede modificar la oferta porque la convocatoria no está abierta."
+            );
+        }
 
-	@Transactional(readOnly = true)
-	public List<OfertaVersionResponseDto> obtenerHistorial(Long ofertaId) {
-		if (!ofertaRepository.existsById(ofertaId)) {
-			throw new IllegalArgumentException(
-					"Oferta no encontrada con ID: " + ofertaId
-			);
-		}
 
-		return ofertaVersionRepository
-				.findByOferta_IdOrderByFechaModificacionDesc(ofertaId)
-				.stream()
-				.map(version -> new OfertaVersionResponseDto(
-						version.getId(),
-						version.getOferta().getId(),
-						version.getOngNombre(),
-						version.getRecursoOfrecido(),
-						version.getCantidadOfrecida(),
-						version.getObservaciones(),
-						version.getFechaModificacion()
-				))
-				.toList();
-	}
+        if (esTitular) {
+            ofertaVersionRepository.save(
+                    OfertaVersion.builder()
+                            .oferta(oferta)
+                            .ongNombre(oferta.getOngNombre())
+                            .recursoOfrecido(oferta.getRecursoOfrecido())
+                            .cantidadOfrecida(oferta.getCantidadTitular())
+                            .observaciones(oferta.getObservaciones())
+                            .fechaModificacion(LocalDateTime.now())
+                            .build()
+            );
+
+            int cantidadAnterior = oferta.getCantidadTitular();
+            int cantidadNueva = dto.cantidadOfrecida();
+
+            int cantidadCubiertaActual = lote.getCantidadCubierta() != null ? lote.getCantidadCubierta() : 0;
+            lote.setCantidadCubierta(Math.max(0, cantidadCubiertaActual - cantidadAnterior + cantidadNueva));
+            loteRepository.save(lote);
+
+            oferta.setRecursoOfrecido(dto.recursoOfrecido().trim());
+            oferta.setCantidadOfrecida(cantidadNueva);
+            oferta.setObservaciones(dto.observaciones() != null ? dto.observaciones().trim() : "");
+            if (dto.recursoNacionalId() != null) oferta.setRecursoNacionalId(dto.recursoNacionalId());
+            if (dto.esConsumible() != null) oferta.setEsConsumible(dto.esConsumible());
+
+            return emergenciaService.mapearOfertaADto(ofertaRepository.save(oferta));
+        } else {
+            OfertaParticipante participante = buscarParticipanteAceptado(oferta, ongUsuario);
+
+            int cantidadAnterior = participante.getCantidadOfrecida() != null ? participante.getCantidadOfrecida() : 0;
+            int cantidadNueva = dto.cantidadOfrecida();
+
+            int cantidadCubiertaActual = lote.getCantidadCubierta() != null ? lote.getCantidadCubierta() : 0;
+            lote.setCantidadCubierta(Math.max(0, cantidadCubiertaActual - cantidadAnterior + cantidadNueva));
+            loteRepository.save(lote);
+
+            participante.setRecursoOfrecido(dto.recursoOfrecido().trim());
+            participante.setCantidadOfrecida(cantidadNueva);
+            if (dto.recursoNacionalId() != null) participante.setRecursoNacionalId(dto.recursoNacionalId());
+            if (dto.esConsumible() != null) participante.setEsConsumible(dto.esConsumible());
+
+            OfertaParticipante actualizado = ofertaParticipanteRepository.save(participante);
+            return emergenciaService.mapearOfertaADto(actualizado.getOferta());
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<OfertaVersionResponseDto> obtenerHistorial(Long ofertaId) {
+        if (!ofertaRepository.existsById(ofertaId)) {
+            throw new IllegalArgumentException(
+                    "Oferta no encontrada con ID: " + ofertaId
+            );
+        }
+
+        return ofertaVersionRepository
+                .findByOferta_IdOrderByFechaModificacionDesc(ofertaId)
+                .stream()
+                .map(version -> new OfertaVersionResponseDto(
+                        version.getId(),
+                        version.getOferta().getId(),
+                        version.getOngNombre(),
+                        version.getRecursoOfrecido(),
+                        version.getCantidadOfrecida(),
+                        version.getObservaciones(),
+                        version.getFechaModificacion()
+                ))
+                .toList();
+    }
+
+    @Transactional
+    public FinalizarActividadResponseDto finalizarOferta(Long ofertaId, String authHeader) {
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            throw new IllegalStateException("Se requiere iniciar sesión para finalizar una actividad.");
+        }
+
+        String token = authHeader.substring(7);
+        String ongUsuario = jwtUtil.extractUsername(token);
+        String ongPassword = jwtUtil.extractPassword(token);
+
+        if (ongUsuario == null || ongUsuario.isBlank() || ongPassword == null || ongPassword.isBlank()) {
+            throw new IllegalStateException("El token de sesión no contiene credenciales válidas.");
+        }
+
+        Oferta oferta = ofertaRepository.findById(ofertaId)
+                .orElseThrow(() -> new IllegalArgumentException("Oferta no encontrada con ID: " + ofertaId));
+
+        validarTitular(oferta, ongUsuario);
+
+        if (oferta.getEstado() != OfertaEstado.ADJUDICADA && oferta.getEstado() != OfertaEstado.EN_EJECUCION) {
+            throw new IllegalStateException("Solo se pueden finalizar ofertas adjudicadas o en ejecución.");
+        }
+
+        oferta.setEstado(OfertaEstado.FINALIZADA);
+        oferta.setFechaFinalizacion(LocalDateTime.now());
+        ofertaRepository.save(oferta);
+
+        Emergencia emergencia = oferta.getLote().getEmergencia();
+        String caseId = emergencia.getCaseId();
+
+        List<RecursoLiberarDto> acumulados = recolectarRecursosDeOfertasFinalizadas(emergencia);
+        try {
+            String jsonPayload = objectMapper.writeValueAsString(Map.of("recursos", acumulados));
+            bonitaService.actualizarVariableCaso(
+                    caseId,
+                    "recursosALiberar",
+                    jsonPayload,
+                    "java.lang.String",
+                    ongUsuario,
+                    ongPassword
+            );
+        } catch (Exception e) {
+            log.warn("No se pudo actualizar recursosALiberar en Bonita: {}", e.getMessage());
+        }
+
+        // Completar tarea de actividades de ONG si está disponible en Bonita
+        bonitaService.completarTareaSiExiste(caseId, "Marcar Actividades como Finalizadas", ongUsuario, ongPassword);
+
+        // Verificar si ya terminaron TODAS las ofertas adjudicadas de la emergencia
+        List<Oferta> ofertasComprometidas = emergencia.getLotes().stream()
+                .flatMap(l -> ofertaRepository.findByLoteId(l.getId()).stream())
+                .filter(o -> o.getEstado() == OfertaEstado.ADJUDICADA
+                        || o.getEstado() == OfertaEstado.EN_EJECUCION
+                        || o.getEstado() == OfertaEstado.FINALIZADA)
+                .toList();
+
+        boolean todasFinalizadas = !ofertasComprometidas.isEmpty()
+                && ofertasComprometidas.stream().allMatch(o -> o.getEstado() == OfertaEstado.FINALIZADA);
+
+        bonitaService.actualizarVariableBooleana(
+                caseId,
+                "ofertasFinalizadas",
+                todasFinalizadas,
+                ongUsuario,
+                ongPassword
+        );
+
+        return new FinalizarActividadResponseDto(
+                oferta.getId(),
+                oferta.getEstado(),
+                oferta.getFechaFinalizacion(),
+                todasFinalizadas,
+                todasFinalizadas
+                        ? "Actividad finalizada. Todas las ofertas concluyeron; el Coordinador ya puede cerrar la emergencia."
+                        : "Actividad finalizada. Se actualizaron los recursos a liberar en Bonita."
+        );
+    }
+
+    private List<RecursoLiberarDto> recolectarRecursosDeOfertasFinalizadas(Emergencia emergencia) {
+        List<RecursoLiberarDto> lista = new ArrayList<>();
+        if (emergencia.getLotes() == null) {
+            return lista;
+        }
+
+        for (Lote lote : emergencia.getLotes()) {
+            if (lote.getOfertas() == null) {
+                continue;
+            }
+            for (Oferta o : lote.getOfertas()) {
+                if (o.getEstado() != OfertaEstado.FINALIZADA) {
+                    continue;
+                }
+
+            if (o.getRecursoNacionalId() != null && o.getCantidadTitular() > 0) {
+                    lista.add(new RecursoLiberarDto(
+                            o.getRecursoNacionalId(),
+                            o.getCantidadTitular(),
+                            Boolean.TRUE.equals(o.getEsConsumible())
+                    ));
+                }
+
+                if (o.getParticipantes() != null) {
+                    for (OfertaParticipante p : o.getParticipantes()) {
+                        if (p.getEstado() == EstadoParticipacion.ACEPTADA
+                                && p.getRecursoNacionalId() != null
+                                && p.getCantidadOfrecida() != null
+                                && p.getCantidadOfrecida() > 0) {
+                            lista.add(new RecursoLiberarDto(
+                                    p.getRecursoNacionalId(),
+                                    p.getCantidadOfrecida(),
+                                    Boolean.TRUE.equals(p.getEsConsumible())
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        return lista;
+    }
+
+    @Transactional
+    public OfertaParticipanteResponseDto invitarOferta(Long ofertaId, String authHeader, OfertaInvitacionRequestDto dto) {
+        String token = authHeader.replace("Bearer ", "");
+        String username = jwtUtil.extractUsername(token);
+
+        if (dto == null || dto.ongNombre() == null || dto.ongNombre().isBlank()) {
+            throw new IllegalArgumentException("Debe indicar el nombre de la ONG a invitar.");
+        }
+
+        String nombreEntrada = dto.ongNombre().trim();
+        OngNacional ongDestino = ongNacionalRepository.findByNombreIgnoreCase(nombreEntrada)
+                .or(() -> ongNacionalRepository.findFirstByNombreContainingIgnoreCase(nombreEntrada))
+                .orElse(null);
+
+        String usuarioInvitado;
+        String nombreCanonico;
+
+        if (ongDestino != null) {
+            if (ongDestino.getEstado() != EstadoOng.HABILITADA) {
+                throw new IllegalStateException("La ONG '" + ongDestino.getNombre() + "' no se encuentra habilitada.");
+            }
+            usuarioInvitado = ongDestino.getUsernameResponsable();
+            nombreCanonico = ongDestino.getNombre();
+        } else {
+            String normalizado = java.text.Normalizer.normalize(nombreEntrada, java.text.Normalizer.Form.NFD)
+                    .replaceAll("\\p{M}", "")
+                    .toLowerCase();
+
+            if (normalizado.contains("cascos blancos")) {
+                usuarioInvitado = "maria.ong";
+                nombreCanonico = "Cascos Blancos";
+            } else if (normalizado.contains("cruz roja")) {
+                usuarioInvitado = "carlos.ong";
+                nombreCanonico = "Cruz Roja Argentina";
+            } else {
+                usuarioInvitado = dto.ongUsuario() != null ? dto.ongUsuario().trim() : null;
+                nombreCanonico = nombreEntrada;
+            }
+        }
+
+        if (usuarioInvitado == null || usuarioInvitado.isBlank()) {
+            throw new IllegalArgumentException("No se encontró un usuario responsable asociado a la ONG '" + nombreEntrada + "'.");
+        }
+
+        Oferta oferta = ofertaRepository.findById(ofertaId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Oferta no encontrada con ID: " + ofertaId)
+                );
+
+        validarTitular(oferta, username);
+
+        if (oferta.getEstado() != OfertaEstado.REGISTRADA) {
+            throw new IllegalStateException("Solo se pueden invitar participantes a ofertas en estado REGISTRADA.");
+        }
+
+        Lote lote = oferta.getLote();
+        if (lote.getEmergencia().getEstado() != EstadoEmergencia.CONVOCATORIA_ABIERTA) {
+            throw new IllegalStateException("No se pueden invitar participantes porque la convocatoria no está abierta.");
+        }
+
+        if (usuarioInvitado.equalsIgnoreCase(oferta.getOngUsuario())) {
+            throw new IllegalArgumentException("No podés invitarte a vos misma como participante.");
+        }
+
+        boolean yaInvitado = oferta.getParticipantes().stream()
+                .anyMatch(p -> p.getOngUsuario().equalsIgnoreCase(usuarioInvitado)
+                        && p.getEstado() != EstadoParticipacion.RECHAZADA);
+        if (yaInvitado) {
+            throw new IllegalStateException("Ya existe una invitación pendiente o aceptada para esta ONG.");
+        }
+
+        OfertaParticipante participante = new OfertaParticipante(oferta, usuarioInvitado, nombreCanonico);
+        OfertaParticipante guardada = ofertaParticipanteRepository.save(participante);
+
+        log.info("ONG {} invitó a {} ({}) a la oferta {}", username, usuarioInvitado, nombreCanonico, ofertaId);
+
+        return emergenciaService.mapearParticipanteADto(guardada);
+    }
+
+    @Transactional(readOnly = true)
+    public List<OfertaParticipanteResponseDto> misInvitacionesPendientes(String ongUsuario) {
+        return ofertaParticipanteRepository.findMisInvitacionesPendientes(ongUsuario).stream()
+                .map(emergenciaService::mapearParticipanteADto)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional
+    public OfertaParticipanteResponseDto responderInvitacion(Long participanteId, String authHeader, OfertaRespuestaInvitacionDto dto) {
+        String token = authHeader.replace("Bearer ", "");
+        String username = jwtUtil.extractUsername(token);
+
+        OfertaParticipante participante = ofertaParticipanteRepository.findById(participanteId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Invitación no encontrada con ID: " + participanteId)
+                );
+
+        if (!participante.getOngUsuario().equals(username)) {
+            throw new IllegalStateException("No tenés permisos para responder esta invitación.");
+        }
+
+        if (participante.getEstado() != EstadoParticipacion.PENDIENTE) {
+            throw new IllegalStateException("Esta invitación ya fue respondida previamente.");
+        }
+
+        if (!dto.aceptada()) {
+            participante.setEstado(EstadoParticipacion.RECHAZADA);
+            log.info("ONG {} rechazó la invitación a la oferta {}", username, participante.getOferta().getId());
+            return emergenciaService.mapearParticipanteADto(ofertaParticipanteRepository.save(participante));
+        }
+
+        if (dto.recursoOfrecido() == null || dto.recursoOfrecido().isBlank()
+                || dto.cantidadOfrecida() == null || dto.cantidadOfrecida() < 1) {
+            throw new IllegalArgumentException("Para aceptar la invitación debés indicar el recurso ofrecido y una cantidad mayor o igual a 1.");
+        }
+
+        Oferta oferta = participante.getOferta();
+        Lote lote = oferta.getLote();
+
+        if (lote.getEmergencia().getEstado() != EstadoEmergencia.CONVOCATORIA_ABIERTA) {
+            throw new IllegalStateException("No se pueden aceptar invitaciones porque la convocatoria no está abierta.");
+        }
+
+
+
+        participante.setEstado(EstadoParticipacion.ACEPTADA);
+        participante.setRecursoOfrecido(dto.recursoOfrecido().trim());
+        participante.setCantidadOfrecida(dto.cantidadOfrecida());
+        participante.setRecursoNacionalId(dto.recursoNacionalId());
+        participante.setEsConsumible(Boolean.TRUE.equals(dto.esConsumible()));
+
+        int cantidadCubiertaActual = lote.getCantidadCubierta() != null ? lote.getCantidadCubierta() : 0;
+        lote.setCantidadCubierta(cantidadCubiertaActual + dto.cantidadOfrecida());
+        loteRepository.save(lote);
+
+        return emergenciaService.mapearParticipanteADto(ofertaParticipanteRepository.save(participante));
+    }
+
+    private void validarTitular(Oferta oferta, String ongUsuario) {
+        if (oferta.getOngUsuario() == null || !oferta.getOngUsuario().equals(ongUsuario)) {
+            throw new IllegalStateException("Solo la ONG creadora de la oferta puede realizar esta operación.");
+        }
+    }
+
+    private OfertaParticipante buscarParticipanteAceptado(Oferta oferta, String username) {
+        return oferta.getParticipantes().stream()
+                .filter(p -> p.getOngUsuario().equals(username)
+                        && p.getEstado() == EstadoParticipacion.ACEPTADA)
+                .findFirst()
+                .orElseThrow(() ->
+                        new IllegalStateException("No se encontró tu participación aceptada en esta oferta.")
+                );
+    }
 }

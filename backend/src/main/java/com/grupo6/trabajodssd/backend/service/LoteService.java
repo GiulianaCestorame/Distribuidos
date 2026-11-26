@@ -39,13 +39,53 @@ public class LoteService {
             throw new IllegalArgumentException("Debe enviar al menos un lote de necesidades.");
         }
 
-        List<Lote> nuevosLotes = new ArrayList<>();
+        List<Lote> existentes = em.getLotes() != null ? new ArrayList<>(em.getLotes()) : new ArrayList<>();
+        List<Lote> lotesFinales = new ArrayList<>();
+
         for (LoteRequestDto dto : lotesDto) {
-            Lote lote = new Lote(em, dto.getNombre(), dto.getCategoria(), dto.getCantidadRequerida(), dto.getUnidadMedida());
-            nuevosLotes.add(lote);
+            Lote coincidente = existentes.stream()
+                    .filter(l -> l.getNombre().equalsIgnoreCase(dto.getNombre().trim())
+                            && l.getCategoria().equalsIgnoreCase(dto.getCategoria().trim()))
+                    .findFirst()
+                    .orElse(null);
+
+            if (coincidente != null) {
+                int yaCubierto = coincidente.getCantidadCubierta() != null ? coincidente.getCantidadCubierta() : 0;
+                if (dto.getCantidadRequerida() < yaCubierto) {
+                    throw new IllegalArgumentException(
+                            "El lote '" + coincidente.getNombre() + "' ya tiene " + yaCubierto
+                                    + " unidades ofrecidas; la cantidad requerida no puede ser menor.");
+                }
+                coincidente.setCantidadRequerida(dto.getCantidadRequerida());
+                coincidente.setUnidadMedida(dto.getUnidadMedida().trim());
+                lotesFinales.add(coincidente);
+                existentes.remove(coincidente);
+            } else {
+                lotesFinales.add(new Lote(
+                        em,
+                        dto.getNombre().trim(),
+                        dto.getCategoria().trim(),
+                        dto.getCantidadRequerida(),
+                        dto.getUnidadMedida().trim()
+                ));
+            }
         }
 
-        List<Lote> guardados = loteRepository.saveAll(nuevosLotes);
+        // Eliminar lotes previos que el coordinador haya quitado (solo si no tienen ofertas comprometidas)
+        for (Lote sobrante : existentes) {
+            if (sobrante.getOfertas() == null || sobrante.getOfertas().isEmpty()) {
+                if (em.getLotes() != null) {
+                    em.getLotes().remove(sobrante);
+                }
+                loteRepository.delete(sobrante);
+            } else {
+                // Si ya tenía ofertas, se conserva ajustando su requerimiento a lo ya cubierto
+                sobrante.setCantidadRequerida(sobrante.getCantidadCubierta());
+                lotesFinales.add(sobrante);
+            }
+        }
+
+        List<Lote> guardados = loteRepository.saveAll(lotesFinales);
         em.setEstado(EstadoEmergencia.CON_LOTES);
         emergenciaRepository.save(em);
 

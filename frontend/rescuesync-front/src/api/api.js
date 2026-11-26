@@ -5,13 +5,13 @@ const api = axios.create({
 })
 
 api.interceptors.request.use((config) => {
+	if (config.skipAuth) {
+		return config
+	}
 	const token = localStorage.getItem('auth_token')
-
-	if (token && !config.skipAuth) {
+	if (token) {
 		config.headers.Authorization = `Bearer ${token}`
 	}
-
-	delete config.skipAuth
 	return config
 })
 

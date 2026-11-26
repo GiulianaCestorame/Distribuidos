@@ -108,15 +108,18 @@
 				</div>
 
 				<div v-if="loteActual" class="form-group">
-					<label for="ongNombre">Nombre de la organización</label>
+					<label for="ongNombre">Organización oferente</label>
 
 					<input
 						id="ongNombre"
-						v-model="form.ongNombre"
+						:value="miOng"
 						type="text"
-						placeholder="Ej. Fundación Ayuda"
-						required
+						readonly
 					/>
+
+					<small>
+						Organización vinculada: {{ miOng || 'No hay una ONG vinculada a esta cuenta' }}
+					</small>
 				</div>
 
 				<div v-if="loteActual" class="form-group">
@@ -135,6 +138,47 @@
 				</div>
 
 				<div v-if="loteActual" class="form-group">
+					<label for="recursoNacional">
+						Recurso del Catálogo Nacional (Sistema Nacional)
+					</label>
+
+					<select
+						id="recursoNacional"
+						v-model="form.recursoNacionalId"
+						@change="onSeleccionarRecursoNacional"
+					>
+						<option
+							v-for="rec in catalogoNacional"
+							:key="rec.id"
+							:value="rec.id"
+						>
+							{{ rec.tipoRecurso }} — {{ rec.ongNombre }} (Disponible: {{ rec.cantidadDisponible }})
+						</option>
+					</select>
+
+					<small v-if="recursoNacionalActual">
+						Stock disponible en el Sistema Nacional:
+						<strong>{{ recursoNacionalActual.cantidadDisponible }}</strong> unidades.
+					</small>
+					<small v-else>
+						Vinculá un recurso del inventario nacional para habilitar su bloqueo y liberación automática.
+					</small>
+				</div>
+
+				<div v-if="loteActual && form.recursoNacionalId" class="form-group checkbox-group">
+					<label class="checkbox-label" for="esConsumible">
+						<input
+							id="esConsumible"
+							v-model="form.esConsumible"
+							type="checkbox"
+						/>
+						<span>
+							Es un insumo consumible (al finalizar la emergencia se descuenta del stock total en lugar de liberarse)
+						</span>
+					</label>
+				</div>
+
+				<div v-if="loteActual" class="form-group">
 					<label for="cantidadOfrecida">Cantidad ofrecida</label>
 
 					<div class="quantity-input">
@@ -142,9 +186,9 @@
 							id="cantidadOfrecida"
 							v-model.number="form.cantidadOfrecida"
 							type="number"
-							min="0"
-							:max="loteActual.cantidadRequerida"
-							:placeholder="`Máximo ${loteActual.cantidadRequerida}`"
+							min="1"
+							:max="maximoOfrecible"
+							:placeholder="`Máximo ${maximoOfrecible}`"
 							required
 						/>
 
@@ -152,8 +196,8 @@
 					</div>
 
 					<small>
-						Podés ofrecer entre 0 y
-						{{ loteActual.cantidadRequerida }}
+						Podés ofrecer entre 1 y
+						{{ maximoOfrecible }}
 						{{ loteActual.unidadMedida }}.
 					</small>
 				</div>
@@ -193,12 +237,8 @@
 				</div>
 			</form>
 
-			<RouterLink v-if="!exito" to="/ong" class="back-link">
+			<RouterLink to="/ong" class="back-link">
 				← Volver al panel principal
-			</RouterLink>
-
-			<RouterLink v-else to="/ong" class="back-link">
-				Volver al panel principal
 			</RouterLink>
 		</div>
 	</main>
@@ -207,11 +247,17 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from "vue";
 import { getConvocatorias } from "@/api/emergenciaService.js";
+import { getRecursosDisponibles, getOngsDisponibles } from "@/api/inventarioService.js";
 import { crearOferta } from "@/api/ofertaService.js";
 
+const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8082/api";
+
 const emergencias = ref([]);
+const catalogoNacional = ref([]);
 const emergenciaSeleccionada = ref("");
 const loteSeleccionado = ref("");
+const ongsDisponibles = ref([]);
+const miOng = ref("");
 
 const cargando = ref(false);
 const error = ref("");
@@ -222,6 +268,8 @@ const form = reactive({
 	recursoOfrecido: "",
 	cantidadOfrecida: null,
 	observaciones: "",
+	recursoNacionalId: null,
+	esConsumible: false,
 });
 
 const emergenciaActual = computed(() => {
@@ -243,6 +291,57 @@ const loteActual = computed(() => {
 	);
 });
 
+const recursoNacionalActual = computed(() => {
+	if (!form.recursoNacionalId) return null;
+	return (
+		catalogoNacional.value.find(
+			(rec) => rec.id === Number(form.recursoNacionalId)
+		) || null
+	);
+});
+
+const maximoOfrecible = computed(() => {
+    if (!loteActual.value || !recursoNacionalActual.value) return 0;
+
+    return Math.min(
+        loteActual.value.cantidadRequerida,
+        recursoNacionalActual.value.cantidadDisponible
+    );
+})
+
+function obtenerUsuarioDesdeJwt() {
+	const token = localStorage.getItem("auth_token");
+	if (!token) return "";
+	try {
+		const payload = JSON.parse(atob(token.split(".")[1]));
+		return payload.sub || "";
+	} catch {
+		return "";
+	}
+}
+
+async function cargarMiOng() {
+	const token = localStorage.getItem("auth_token");
+	if (!token) return;
+
+	try {
+		const res = await fetch(`${API_BASE_URL}/ongs/mi-ong`, {
+			headers: {
+				Authorization: `Bearer ${token}`,
+			},
+		});
+		if (res.ok) {
+			const nombre = (await res.text()).trim();
+			if (nombre) {
+				miOng.value = nombre;
+				form.ongNombre = nombre;
+			}
+		}
+	} catch (err) {
+		console.warn("No se pudo obtener la ONG vinculada al usuario:", err.message);
+	}
+}
+
 async function cargarEmergencias() {
 	error.value = "";
 
@@ -261,6 +360,29 @@ async function cargarEmergencias() {
 	}
 }
 
+async function cargarCatalogoNacional() {
+	try {
+		const [recursos, ongs] = await Promise.all([
+			getRecursosDisponibles(),
+			getOngsDisponibles(),
+		]);
+
+		const listaRecursos = Array.isArray(recursos) ? recursos : [];
+		if (miOng.value) {
+			const nombreBuscado = miOng.value.toLowerCase();
+			catalogoNacional.value = listaRecursos.filter(
+				(r) => (r.ongNombre || "").trim().toLowerCase() === nombreBuscado
+			);
+		} else {
+			catalogoNacional.value = listaRecursos;
+		}
+
+		ongsDisponibles.value = Array.isArray(ongs) ? ongs : [];
+	} catch (err) {
+		console.warn("No se pudo cargar el catálogo nacional:", err.message);
+	}
+}
+
 function seleccionarEmergencia() {
 	loteSeleccionado.value = "";
 	exito.value = "";
@@ -274,7 +396,30 @@ function seleccionarLote() {
 	if (loteActual.value) {
 		form.recursoOfrecido = loteActual.value.nombre;
 		form.cantidadOfrecida = null;
+		form.recursoNacionalId = null;
+		form.esConsumible = false;
 	}
+}
+
+function onSeleccionarRecursoNacional() {
+	error.value = "";
+	const rec = recursoNacionalActual.value;
+	if (!rec) {
+		form.esConsumible = false;
+		return;
+	}
+
+	if (!miOng.value && rec.ongNombre) {
+		form.ongNombre = rec.ongNombre;
+	}
+
+	const tipo = (rec.tipoRecurso || "").toLowerCase();
+	form.esConsumible =
+		tipo.includes("alimento") ||
+		tipo.includes("agua") ||
+		tipo.includes("botiqu") ||
+		tipo.includes("racion") ||
+		tipo.includes("medicamento");
 }
 
 function formatearEstado(estado) {
@@ -299,8 +444,21 @@ async function registrarOferta() {
 		return;
 	}
 
-	if (!form.ongNombre.trim()) {
+	const ongFinal = (miOng.value || form.ongNombre).trim();
+	if (!ongFinal) {
 		error.value = "El nombre de la ONG es obligatorio.";
+		return;
+	}
+
+	// La oferta debe estar vinculada a un recurso del inventario de la ONG.
+	if (!form.recursoNacionalId || !recursoNacionalActual.value) {
+		error.value =
+			"Debés seleccionar un recurso disponible de tu inventario.";
+		return;
+	}
+
+	if (recursoNacionalActual.value.cantidadDisponible < 1) {
+		error.value = "No tenés unidades disponibles de este recurso.";
 		return;
 	}
 
@@ -313,15 +471,13 @@ async function registrarOferta() {
 	if (
 		form.cantidadOfrecida === null ||
 		form.cantidadOfrecida === "" ||
-		form.cantidadOfrecida < 0
+		form.cantidadOfrecida < 1
 	) {
-		error.value = "La cantidad ofrecida no puede ser negativa.";
+		error.value = "La cantidad ofrecida debe ser al menos 1.";
 		return;
 	}
 
-	if (
-		form.cantidadOfrecida > loteActual.value.cantidadRequerida
-	) {
+	if (form.cantidadOfrecida > loteActual.value.cantidadRequerida) {
 		error.value =
 			`La cantidad ofrecida no puede superar los ` +
 			`${loteActual.value.cantidadRequerida} ` +
@@ -329,25 +485,39 @@ async function registrarOferta() {
 		return;
 	}
 
+	if (
+		form.cantidadOfrecida >
+		recursoNacionalActual.value.cantidadDisponible
+	) {
+		error.value =
+			`La cantidad ofrecida supera tu stock disponible ` +
+			`(${recursoNacionalActual.value.cantidadDisponible}).`;
+		return;
+	}
+
 	cargando.value = true;
 
 	try {
 		await crearOferta(loteActual.value.id, {
-			ongNombre: form.ongNombre.trim(),
+			ongNombre: ongFinal,
 			recursoOfrecido: form.recursoOfrecido.trim(),
 			cantidadOfrecida: form.cantidadOfrecida,
 			observaciones: form.observaciones.trim(),
+			recursoNacionalId: form.recursoNacionalId,
+			esConsumible: form.esConsumible,
 		});
 
-		exito.value =
-			"La oferta fue registrada correctamente.";
+		exito.value = "La oferta fue registrada correctamente.";
 
-		form.ongNombre = "";
+		const loteActualId = loteActual.value.id;
+		form.ongNombre = miOng.value || obtenerUsuarioDesdeJwt();
 		form.recursoOfrecido = "";
 		form.cantidadOfrecida = null;
 		form.observaciones = "";
+		form.recursoNacionalId = null;
+		form.esConsumible = false;
 
-		await cargarEmergencias();
+		await Promise.all([cargarEmergencias(), cargarCatalogoNacional()]);
 
 		const emergencia = emergencias.value.find(
 			(item) =>
@@ -356,7 +526,7 @@ async function registrarOferta() {
 
 		if (emergencia) {
 			emergenciaSeleccionada.value = emergencia.id;
-			loteSeleccionado.value = loteActual.value?.id || "";
+			loteSeleccionado.value = loteActualId || "";
 		}
 	} catch (err) {
 		console.error(err);
@@ -367,7 +537,10 @@ async function registrarOferta() {
 	}
 }
 
-onMounted(cargarEmergencias);
+onMounted(async () => {
+	await cargarMiOng();
+	await Promise.all([cargarEmergencias(), cargarCatalogoNacional()]);
+});
 </script>
 
 <style scoped>
@@ -455,6 +628,31 @@ h1 {
 	color: #34443d;
 	font-size: 12px;
 	font-weight: 700;
+}
+
+.checkbox-group {
+	padding: 12px 14px;
+	background: #f3f5f2;
+	border: 1px solid #e1e6e2;
+	border-radius: 4px;
+}
+
+.form-group .checkbox-label {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	margin-bottom: 0;
+	font-weight: 600;
+	line-height: 1.45;
+	cursor: pointer;
+}
+
+.checkbox-label input[type="checkbox"] {
+	width: 16px;
+	height: 16px;
+	margin-top: 2px;
+	accent-color: #52785f;
+	flex-shrink: 0;
 }
 
 input,
