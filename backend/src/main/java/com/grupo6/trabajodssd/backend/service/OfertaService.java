@@ -175,9 +175,9 @@ public class OfertaService {
             );
         }
 
-        if (oferta.getEstado() == OfertaEstado.FINALIZADA) {
+        if (oferta.getEstado() != OfertaEstado.REGISTRADA) {
             throw new IllegalStateException(
-                    "No se puede modificar una oferta que ya fue finalizada."
+                    "Solo se pueden modificar ofertas en estado REGISTRADA (estado actual: " + oferta.getEstado() + ")."
             );
         }
 
@@ -363,7 +363,7 @@ public class OfertaService {
                     continue;
                 }
 
-                if (o.getRecursoNacionalId() != null && o.getCantidadTitular() > 0) {
+            if (o.getRecursoNacionalId() != null && o.getCantidadTitular() > 0) {
                     lista.add(new RecursoLiberarDto(
                             o.getRecursoNacionalId(),
                             o.getCantidadTitular(),
@@ -395,8 +395,43 @@ public class OfertaService {
         String token = authHeader.replace("Bearer ", "");
         String username = jwtUtil.extractUsername(token);
 
-        if (dto.ongUsuario() == null || dto.ongUsuario().isBlank() || dto.ongNombre() == null || dto.ongNombre().isBlank()) {
-            throw new IllegalArgumentException("Debe indicar el usuario y el nombre de la ONG a invitar.");
+        if (dto == null || dto.ongNombre() == null || dto.ongNombre().isBlank()) {
+            throw new IllegalArgumentException("Debe indicar el nombre de la ONG a invitar.");
+        }
+
+        String nombreEntrada = dto.ongNombre().trim();
+        OngNacional ongDestino = ongNacionalRepository.findByNombreIgnoreCase(nombreEntrada)
+                .or(() -> ongNacionalRepository.findFirstByNombreContainingIgnoreCase(nombreEntrada))
+                .orElse(null);
+
+        String usuarioInvitado;
+        String nombreCanonico;
+
+        if (ongDestino != null) {
+            if (ongDestino.getEstado() != EstadoOng.HABILITADA) {
+                throw new IllegalStateException("La ONG '" + ongDestino.getNombre() + "' no se encuentra habilitada.");
+            }
+            usuarioInvitado = ongDestino.getUsernameResponsable();
+            nombreCanonico = ongDestino.getNombre();
+        } else {
+            String normalizado = java.text.Normalizer.normalize(nombreEntrada, java.text.Normalizer.Form.NFD)
+                    .replaceAll("\\p{M}", "")
+                    .toLowerCase();
+
+            if (normalizado.contains("cascos blancos")) {
+                usuarioInvitado = "maria.ong";
+                nombreCanonico = "Cascos Blancos";
+            } else if (normalizado.contains("cruz roja")) {
+                usuarioInvitado = "carlos.ong";
+                nombreCanonico = "Cruz Roja Argentina";
+            } else {
+                usuarioInvitado = dto.ongUsuario() != null ? dto.ongUsuario().trim() : null;
+                nombreCanonico = nombreEntrada;
+            }
+        }
+
+        if (usuarioInvitado == null || usuarioInvitado.isBlank()) {
+            throw new IllegalArgumentException("No se encontró un usuario responsable asociado a la ONG '" + nombreEntrada + "'.");
         }
 
         Oferta oferta = ofertaRepository.findById(ofertaId)
@@ -415,8 +450,7 @@ public class OfertaService {
             throw new IllegalStateException("No se pueden invitar participantes porque la convocatoria no está abierta.");
         }
 
-        String usuarioInvitado = dto.ongUsuario().trim();
-        if (usuarioInvitado.equals(oferta.getOngUsuario())) {
+        if (usuarioInvitado.equalsIgnoreCase(oferta.getOngUsuario())) {
             throw new IllegalArgumentException("No podés invitarte a vos misma como participante.");
         }
 
@@ -424,13 +458,13 @@ public class OfertaService {
                 .anyMatch(p -> p.getOngUsuario().equalsIgnoreCase(usuarioInvitado)
                         && p.getEstado() != EstadoParticipacion.RECHAZADA);
         if (yaInvitado) {
-            throw new IllegalStateException("Ya existe una invitación pendiente o aceptada para este usuario.");
+            throw new IllegalStateException("Ya existe una invitación pendiente o aceptada para esta ONG.");
         }
 
-        OfertaParticipante participante = new OfertaParticipante(oferta, usuarioInvitado, dto.ongNombre().trim());
+        OfertaParticipante participante = new OfertaParticipante(oferta, usuarioInvitado, nombreCanonico);
         OfertaParticipante guardada = ofertaParticipanteRepository.save(participante);
 
-        log.info("ONG {} invitó a {} ({}) a la oferta {}", username, usuarioInvitado, dto.ongNombre(), ofertaId);
+        log.info("ONG {} invitó a {} ({}) a la oferta {}", username, usuarioInvitado, nombreCanonico, ofertaId);
 
         return emergenciaService.mapearParticipanteADto(guardada);
     }

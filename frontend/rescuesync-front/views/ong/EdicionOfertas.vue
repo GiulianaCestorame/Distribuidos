@@ -32,11 +32,7 @@ const guardando = ref(false)
 const mensajeGuardado = ref('')
 const errorGuardar = ref('')
 
-const invitacionForm = ref({
-	ongSeleccionadaId: '',
-	ongUsuario: '',
-	ongNombre: ''
-})
+const ongInvitadaNombre = ref('')
 const invitando = ref(false)
 const mensajeInvitacion = ref('')
 const errorInvitacion = ref('')
@@ -55,8 +51,24 @@ const usuarioActual = computed(() => {
 	}
 })
 
+const ongsAliadasDisponibles = computed(() => {
+	const base = ongsDisponibles.value.length > 0
+		? ongsDisponibles.value
+		: [
+			{ id: 'cruz-roja', nombre: 'Cruz Roja Argentina', nivelCertificacion: 'NACIONAL', usernameResponsable: 'carlos.ong' },
+			{ id: 'cascos-blancos', nombre: 'Cascos Blancos', nivelCertificacion: 'NACIONAL', usernameResponsable: 'maria.ong' },
+		]
+
+	return base.filter((o) => {
+		if (o.usernameResponsable && usuarioActual.value) {
+			return o.usernameResponsable.toLowerCase() !== usuarioActual.value.toLowerCase()
+		}
+		return true
+	})
+})
+
 const ofertaSeleccionada = computed(() =>
-	ofertas.value.find(
+	ofertasVisibles.value.find(
 		oferta => oferta.id === ofertaSeleccionadaId.value
 	)
 )
@@ -68,6 +80,14 @@ const esTitular = computed(() =>
 	)
 )
 
+const ofertasVisibles = computed(() =>
+	ofertas.value.filter(
+		(oferta) =>
+			oferta.estado !== 'RECHAZADA' &&
+			!(oferta.emergenciaEstado === 'FINALIZADA' && oferta.estado === 'REGISTRADA')
+	)
+)
+
 const miParticipacion = computed(() => {
 	if (!ofertaSeleccionada.value || esTitular.value) return null
 	return (ofertaSeleccionada.value.participantes || []).find(
@@ -76,17 +96,17 @@ const miParticipacion = computed(() => {
 })
 
 const esEditable = computed(() =>
-    Boolean(
-        ofertaSeleccionada.value &&
-        ofertaSeleccionada.value.estado === 'REGISTRADA'
-    )
+	Boolean(
+		ofertaSeleccionada.value &&
+		ofertaSeleccionada.value.estado === 'REGISTRADA'
+	)
 )
 
 const puedeFinalizar = computed(() =>
 	Boolean(
 		ofertaSeleccionada.value &&
 		esTitular.value &&
-		ofertaSeleccionada.value.estado !== 'FINALIZADA'
+		['ADJUDICADA', 'EN_EJECUCION'].includes(ofertaSeleccionada.value.estado)
 	)
 )
 
@@ -111,18 +131,9 @@ const seleccionarOferta = (oferta) => {
 	errorGuardar.value = ''
 	mensajeInvitacion.value = ''
 	errorInvitacion.value = ''
-	invitacionForm.value = { ongSeleccionadaId: '', ongUsuario: '', ongNombre: '' }
+	ongInvitadaNombre.value = ''
 
 	void cargarHistorial(oferta.id)
-}
-
-function onSeleccionarOngCatalogo() {
-	const encontrada = ongsDisponibles.value.find(
-		(o) => o.id === Number(invitacionForm.value.ongSeleccionadaId)
-	)
-	if (encontrada) {
-		invitacionForm.value.ongNombre = encontrada.nombre
-	}
 }
 
 async function enviarInvitacionConsorcio() {
@@ -130,21 +141,20 @@ async function enviarInvitacionConsorcio() {
 	errorInvitacion.value = ''
 	mensajeInvitacion.value = ''
 
-	if (!invitacionForm.value.ongUsuario.trim() || !invitacionForm.value.ongNombre.trim()) {
-		errorInvitacion.value = 'Completá el usuario de plataforma y el nombre de la ONG a invitar.'
+	if (!ongInvitadaNombre.value.trim()) {
+		errorInvitacion.value = 'Seleccioná una ONG aliada para invitar.'
 		return
 	}
 
 	invitando.value = true
 	try {
 		const creada = await invitarConsorcio(ofertaSeleccionada.value.id, {
-			ongUsuario: invitacionForm.value.ongUsuario.trim(),
-			ongNombre: invitacionForm.value.ongNombre.trim()
+			ongNombre: ongInvitadaNombre.value.trim()
 		})
 
 		const listaActual = ofertaSeleccionada.value.participantes || []
 		ofertaSeleccionada.value.participantes = [...listaActual, creada]
-		invitacionForm.value = { ongSeleccionadaId: '', ongUsuario: '', ongNombre: '' }
+		ongInvitadaNombre.value = ''
 		mensajeInvitacion.value = `Invitación enviada a ${creada.ongNombre} (${creada.ongUsuario}).`
 	} catch (err) {
 		errorInvitacion.value = err.message || 'No se pudo enviar la invitación.'
@@ -182,6 +192,7 @@ function formatearEstadoOferta(estado) {
 		ADJUDICADA: 'Adjudicada',
 		EN_EJECUCION: 'En ejecución',
 		FINALIZADA: 'Finalizada',
+		RECHAZADA: 'No seleccionada',
 	}
 	return estados[estado] || estado || 'Registrada'
 }
@@ -354,7 +365,7 @@ onMounted(async () => {
 				{{ errorCarga }}
 			</div>
 
-			<div v-else-if="ofertas.length === 0" class="message">
+			<div v-else-if="ofertasVisibles.length === 0" class="message">
 				No hay ofertas registradas.
 			</div>
 
@@ -363,7 +374,7 @@ onMounted(async () => {
 					<h2>Ofertas registradas</h2>
 
 					<button
-						v-for="oferta in ofertas"
+						v-for="oferta in ofertasVisibles"
 						:key="oferta.id"
 						type="button"
 						class="offer-item"
@@ -413,7 +424,11 @@ onMounted(async () => {
 						v-if="!esEditable"
 						class="feedback-message warning-message"
 					>
-						No es posible modificar la oferta debido a que ya fue aceptada.
+						{{
+							ofertaSeleccionada.estado === 'RECHAZADA'
+								? 'No es posible modificar la oferta porque no fue seleccionada en la adjudicación.'
+								: 'No es posible modificar la oferta debido a que ya fue aceptada.'
+						}}
 					</div>
 
 					<label>
@@ -552,38 +567,17 @@ onMounted(async () => {
 							<h4>Invitar ONG aliada</h4>
 
 							<label>
-								ONG habilitada (Catálogo Nacional — opcional)
-								<select
-									v-model="invitacionForm.ongSeleccionadaId"
-									@change="onSeleccionarOngCatalogo"
-								>
-									<option value="">-- Elegir del catálogo o escribir abajo --</option>
+								Organización aliada
+								<select v-model="ongInvitadaNombre">
+									<option value="" disabled>-- Seleccioná una organización --</option>
 									<option
-										v-for="ong in ongsDisponibles"
-										:key="ong.id"
-										:value="ong.id"
+										v-for="ong in ongsAliadasDisponibles"
+										:key="ong.id || ong.nombre"
+										:value="ong.nombre"
 									>
-										{{ ong.nombre }} ({{ ong.nivelCertificacion }})
+										{{ ong.nombre }}{{ ong.nivelCertificacion ? ` (${ong.nivelCertificacion})` : '' }}
 									</option>
 								</select>
-							</label>
-
-							<label>
-								Nombre de la organización aliada
-								<input
-									v-model="invitacionForm.ongNombre"
-									type="text"
-									placeholder="Ej. Cascos Blancos"
-								/>
-							</label>
-
-							<label>
-								Usuario de sesión de la ONG (Bonita)
-								<input
-									v-model="invitacionForm.ongUsuario"
-									type="text"
-									placeholder="Ej. maria.ong"
-								/>
 							</label>
 
 							<p v-if="mensajeInvitacion" class="feedback-message success-message">
@@ -596,7 +590,7 @@ onMounted(async () => {
 							<button
 								type="button"
 								class="secondary-button"
-								:disabled="invitando"
+								:disabled="invitando || !ongInvitadaNombre"
 								@click="enviarInvitacionConsorcio"
 							>
 								{{ invitando ? 'Enviando invitación...' : '+ Invitar al consorcio' }}

@@ -652,7 +652,15 @@ public class EmergenciaService {
             inventarioNacionalService.liberarRecursos(payloadLiberacion);
         }
 
+        for (Oferta oferta : ofertasEmergencia) {
+            if (oferta.getEstado() == OfertaEstado.REGISTRADA) {
+                oferta.setEstado(OfertaEstado.RECHAZADA);
+                ofertaRepository.save(oferta);
+            }
+        }
+
         emergencia.setEstado(EstadoEmergencia.FINALIZADA);
+        
         if (emergencia.getFechaCierre() == null) {
             emergencia.setFechaCierre(LocalDateTime.now());
         }
@@ -743,6 +751,13 @@ public class EmergenciaService {
             for (Oferta oferta : seleccionadas) {
                 oferta.setEstado(OfertaEstado.ADJUDICADA);
                 ofertaRepository.save(oferta);
+            }
+
+            for (Oferta oferta : ofertasEmergencia) {
+                if (!ofertaIds.contains(oferta.getId()) && oferta.getEstado() == OfertaEstado.REGISTRADA) {
+                    oferta.setEstado(OfertaEstado.RECHAZADA);
+                    ofertaRepository.save(oferta);
+                }
             }
 
             // Recalcular cantidadCubierta de cada lote según lo efectivamente adjudicado
