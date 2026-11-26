@@ -1,5 +1,5 @@
 package com.grupo6.trabajodssd.api.cloud.config;
-
+import org.springframework.transaction.annotation.Transactional;
 import com.grupo6.trabajodssd.api.cloud.model.*;
 import com.grupo6.trabajodssd.api.cloud.repository.OngNacionalRepository;
 import com.grupo6.trabajodssd.api.cloud.repository.RecursoNacionalRepository;
@@ -8,15 +8,31 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
 @Configuration
 public class DataInitializer {
 
-    @Bean
-    @Transactional
+    private record OngSeed(
+            String cuit,
+            String nombre,
+            String certificacion,
+            EstadoOng estado
+    ) {}
+
+    private record RecursoSeed(
+            String cuitOng,
+            String tipo,
+            List<String> nombresAlternativos,
+            int total,
+            int comprometido,
+            int disponible,
+            RecursoEstado estado
+    ) {}
+
+        @Bean
+        @Transactional
     public CommandLineRunner initDatabase(
             UserRepository userRepository,
             OngNacionalRepository ongRepository,
@@ -24,134 +40,157 @@ public class DataInitializer {
             PasswordEncoder passwordEncoder) {
 
         return args -> {
+
+            // 1. Usuario administrador de API Cloud.
             if (userRepository.findByUsername("admin").isEmpty()) {
                 User admin = new User();
                 admin.setUsername("admin");
                 admin.setPassword(passwordEncoder.encode("admin123"));
                 userRepository.save(admin);
-                System.out.println("Usuario 'admin' creado correctamente.");
+                System.out.println("Usuario admin creado.");
             }
 
-            if (ongRepository.count() == 0) {
-                // 1. Guardar y capturar las instancias persistidas (con ID de BD)
-                OngNacional cruzRoja = ongRepository.save(
-                        OngNacional.builder()
-                                .cuit("30-12345678-9")
-                                .nombre("Cruz Roja Argentina")
-                                .usernameResponsable("carlos.ong")
-                                .nivelCertificacion("NACIONAL")
-                                .estado(EstadoOng.HABILITADA)
-                                .build()
-                );
+            // 2. Solamente las dos ONG vinculadas a usuarios de Bonita.
+            List<OngSeed> ongsDemo = List.of(
+                    new OngSeed(
+                            "30-12345678-9",
+                            "Cruz Roja Argentina",
+                            "NACIONAL",
+                            EstadoOng.HABILITADA
+                    ),
+                    new OngSeed(
+                            "30-22222222-2",
+                            "Cascos Blancos",
+                            "REGIONAL",
+                            EstadoOng.HABILITADA
+                    )
+            );
 
-                OngNacional cascosBlancos = ongRepository.save(
-                        OngNacional.builder()
-                                .cuit("30-22222222-2")
-                                .nombre("Cascos Blancos")
-                                .usernameResponsable("maria.ong")
-                                .nivelCertificacion("REGIONAL")
-                                .estado(EstadoOng.HABILITADA)
-                                .build()
-                );
+            List<OngNacional> ongsExistentes = ongRepository.findAll();
 
-                OngNacional carlosONG = ongRepository.save(
-                        OngNacional.builder()
-                                .cuit("30-32323232-3")
-                                .nombre("Carlos ONG")
-                                .nivelCertificacion("REGIONAL")
-                                .estado(EstadoOng.HABILITADA)
-                                .build()
-                );
+            for (OngSeed seed : ongsDemo) {
+                boolean existe = ongsExistentes.stream()
+                        .anyMatch(ong -> ong.getCuit().equals(seed.cuit()));
 
-                OngNacional rescateSur = ongRepository.save(
-                        OngNacional.builder()
-                                .cuit("30-33333333-3")
-                                .nombre("Fundación Rescate")
-                                .usernameResponsable("carla.ong")
-                                .nivelCertificacion("LOCAL")
-                                .estado(EstadoOng.SUSPENDIDA)
-                                .build()
-                );
+                if (!existe) {
+                    OngNacional nuevaOng = OngNacional.builder()
+                            .cuit(seed.cuit())
+                            .nombre(seed.nombre())
+                            .nivelCertificacion(seed.certificacion())
+                            .estado(seed.estado())
+                            .build();
 
-                OngNacional fundacionLaPlata = ongRepository.save(
-                        OngNacional.builder()
-                                .cuit("30-34343434-3")
-                                .nombre("Fundación La Plata")
-                                .usernameResponsable("fundacionlaplata")
-                                .nivelCertificacion("LOCAL")
-                                .estado(EstadoOng.HABILITADA)
-                                .build()
-                );
+                    OngNacional guardada = ongRepository.save(nuevaOng);
+                    ongsExistentes.add(guardada);
 
-                // 2. Asociar los recursos utilizando las referencias persistidas
-                List<RecursoNacional> recursos = List.of(
-                        RecursoNacional.builder()
-                                .ong(cruzRoja)
-                                .tipoRecurso("Paramédico")
-                                .cantidadTotal(50)
-                                .cantidadComprometida(0)
-                                .cantidadDisponible(50)
-                                .estado(RecursoEstado.DISPONIBLE)
-                                .build(),
-
-                        RecursoNacional.builder()
-                                .ong(cruzRoja)
-                                .tipoRecurso("Botiquín Primeros Auxilios")
-                                .cantidadTotal(200)
-                                .cantidadComprometida(20)
-                                .cantidadDisponible(180)
-                                .estado(RecursoEstado.PARCIALMENTE_COMPROMETIDO)
-                                .build(),
-
-                        RecursoNacional.builder()
-                                .ong(cruzRoja)
-                                .tipoRecurso("Ambulancia")
-                                .cantidadTotal(10)
-                                .cantidadComprometida(0)
-                                .cantidadDisponible(10)
-                                .estado(RecursoEstado.DISPONIBLE)
-                                .build(),
-
-                        RecursoNacional.builder()
-                                .ong(cascosBlancos)
-                                .tipoRecurso("Alimento No Perecedero")
-                                .cantidadTotal(1500)
-                                .cantidadComprometida(0)
-                                .cantidadDisponible(1500)
-                                .estado(RecursoEstado.DISPONIBLE)
-                                .build(),
-
-                        RecursoNacional.builder()
-                                .ong(cascosBlancos)
-                                .tipoRecurso("Agua Potable")
-                                .cantidadTotal(5000)
-                                .cantidadComprometida(0)
-                                .cantidadDisponible(5000)
-                                .estado(RecursoEstado.DISPONIBLE)
-                                .build(),
-
-                        RecursoNacional.builder()
-                                .ong(cascosBlancos)
-                                .tipoRecurso("Carpa Térmica")
-                                .cantidadTotal(80)
-                                .cantidadComprometida(0)
-                                .cantidadDisponible(80)
-                                .estado(RecursoEstado.DISPONIBLE)
-                                .build(),
-
-                        RecursoNacional.builder()
-                                .ong(rescateSur)
-                                .tipoRecurso("Camioneta 4x4")
-                                .cantidadTotal(5)
-                                .cantidadComprometida(0)
-                                .cantidadDisponible(5)
-                                .estado(RecursoEstado.BLOQUEADO)
-                                .build()
-                );
-
-                recursoRepository.saveAll(recursos);
-                System.out.println("ONGs y Recursos de prueba inicializados correctamente.");
+                    System.out.println("ONG creada: " + seed.nombre());
+                }
             }
+
+            // 3. Recursos distribuidos entre las dos ONG.
+            List<RecursoSeed> recursosDemo = List.of(
+
+                    // Cruz Roja Argentina
+                    new RecursoSeed(
+                            "30-12345678-9",
+                            "Paramédico",
+                            List.of("ParamÃ©dico"),
+                            50, 0, 50,
+                            RecursoEstado.DISPONIBLE
+                    ),
+                    new RecursoSeed(
+                            "30-12345678-9",
+                            "Botiquín Primeros Auxilios",
+                            List.of("BotiquÃn Primeros Auxilios"),
+                            200, 20, 180,
+                            RecursoEstado.PARCIALMENTE_COMPROMETIDO
+                    ),
+                    new RecursoSeed(
+                            "30-12345678-9",
+                            "Ambulancia",
+                            List.of(),
+                            10, 0, 10,
+                            RecursoEstado.DISPONIBLE
+                    ),
+                    new RecursoSeed(
+                            "30-12345678-9",
+                            "Camioneta 4x4",
+                            List.of(),
+                            5, 0, 5,
+                            RecursoEstado.DISPONIBLE
+                    ),
+
+                    // Cascos Blancos
+                    new RecursoSeed(
+                            "30-22222222-2",
+                            "Alimento No Perecedero",
+                            List.of(),
+                            1500, 0, 1500,
+                            RecursoEstado.DISPONIBLE
+                    ),
+                    new RecursoSeed(
+                            "30-22222222-2",
+                            "Agua Potable",
+                            List.of(),
+                            5000, 0, 5000,
+                            RecursoEstado.DISPONIBLE
+                    ),
+                    new RecursoSeed(
+                            "30-22222222-2",
+                            "Carpa Térmica",
+                            List.of("Carpa TÃ©rmica"),
+                            80, 0, 80,
+                            RecursoEstado.DISPONIBLE
+                    )
+            );
+
+            List<RecursoNacional> recursosExistentes =
+                    recursoRepository.findAll();
+
+            for (RecursoSeed seed : recursosDemo) {
+
+                OngNacional ong = ongsExistentes.stream()
+                        .filter(o -> o.getCuit().equals(seed.cuitOng()))
+                        .findFirst()
+                        .orElseThrow(() -> new IllegalStateException(
+                                "No se encontró la ONG con CUIT " + seed.cuitOng()
+                        ));
+
+                boolean existe = recursosExistentes.stream()
+                        .anyMatch(recurso ->
+                                recurso.getOng() != null
+                                && recurso.getOng().getId().equals(ong.getId())
+                                && (
+                                    recurso.getTipoRecurso().equalsIgnoreCase(seed.tipo())
+                                    || seed.nombresAlternativos().stream()
+                                        .anyMatch(alias -> recurso.getTipoRecurso()
+                                                .equalsIgnoreCase(alias))
+                                )
+                        );
+
+                if (!existe) {
+                    RecursoNacional nuevoRecurso = RecursoNacional.builder()
+                            .ong(ong)
+                            .tipoRecurso(seed.tipo())
+                            .cantidadTotal(seed.total())
+                            .cantidadComprometida(seed.comprometido())
+                            .cantidadDisponible(seed.disponible())
+                            .estado(seed.estado())
+                            .build();
+
+                    RecursoNacional guardado =
+                            recursoRepository.save(nuevoRecurso);
+
+                    recursosExistentes.add(guardado);
+
+                    System.out.println(
+                            "Recurso creado: " + seed.tipo()
+                            + " - ONG: " + ong.getNombre()
+                    );
+                }
+            }
+
+            System.out.println("Carga de datos de demostración finalizada.");
         };
     }
 }

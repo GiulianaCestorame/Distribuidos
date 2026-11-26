@@ -410,6 +410,7 @@
 	</main>
 </template>
 
+
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { getConvocatorias } from '@/api/emergenciaService.js'
@@ -420,6 +421,8 @@ import {
 	getOfertas,
 	responderInvitacion,
 } from '@/api/ofertaService.js'
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8082/api'
 
 const miOng = ref('')
 
@@ -445,6 +448,7 @@ const errorAdjudicacion = ref('')
 const usuarioActual = computed(() => {
 	const token = localStorage.getItem('auth_token')
 	if (!token) return ''
+
 	try {
 		return JSON.parse(atob(token.split('.')[1])).sub || ''
 	} catch {
@@ -545,18 +549,47 @@ function extraerMensajeError(err, fallback) {
 	return err?.message || fallback
 }
 
+// Obtiene la ONG vinculada al usuario autenticado.
+async function cargarMiOng() {
+	const token = localStorage.getItem('auth_token')
+	if (!token) return
+
+	try {
+		const res = await fetch(`${API_BASE_URL}/ongs/mi-ong`, {
+			headers: {
+				Authorization: `Bearer ${token}`,
+			},
+		})
+
+		if (!res.ok) {
+			throw new Error('No se pudo obtener la ONG vinculada al usuario.')
+		}
+
+		const nombre = (await res.text()).trim()
+
+		if (nombre) {
+			miOng.value = nombre
+		}
+	} catch (err) {
+		console.warn('No se pudo obtener la ONG vinculada al usuario:', err.message)
+	}
+}
+
 async function cargarConvocatorias() {
 	cargando.value = true
 	error.value = ''
 
 	try {
 		const data = await getConvocatorias()
+
 		if (!Array.isArray(data)) {
 			throw new Error('La respuesta del backend no tiene el formato esperado.')
 		}
+
 		convocatorias.value = data
 	} catch (err) {
 		console.error('Error al cargar convocatorias:', err)
+
 		error.value = extraerMensajeError(
 			err,
 			'No se pudo establecer conexión con el backend local.'
@@ -566,6 +599,7 @@ async function cargarConvocatorias() {
 	}
 }
 
+// Carga las invitaciones y únicamente los recursos de la ONG autenticada.
 async function cargarInvitaciones() {
 	cargandoInvitaciones.value = true
 	errorConsorcio.value = ''
@@ -573,21 +607,29 @@ async function cargarInvitaciones() {
 	try {
 		const [dataInv, dataRec] = await Promise.all([
 			getMisInvitaciones(),
-			getRecursosDisponibles().catch(() => [])
+			getRecursosDisponibles()
 		])
+
 		invitaciones.value = Array.isArray(dataInv) ? dataInv : []
 
 		const listaRecursos = Array.isArray(dataRec) ? dataRec : []
-		if (miOng.value) {
-			const nombreBuscado = miOng.value.toLowerCase()
-			catalogoNacional.value = listaRecursos.filter(
-				(r) => (r.ongNombre || '').trim().toLowerCase() === nombreBuscado
+
+		if (!miOng.value.trim()) {
+			catalogoNacional.value = []
+			throw new Error(
+				'No se pudo identificar la ONG vinculada a tu usuario. No se pueden mostrar los recursos.'
 			)
-		} else {
-			catalogoNacional.value = listaRecursos
 		}
+
+		const nombreBuscado = miOng.value.trim().toLowerCase()
+
+		catalogoNacional.value = listaRecursos.filter(
+			(recurso) =>
+				(recurso.ongNombre || '').trim().toLowerCase() === nombreBuscado
+		)
 	} catch (err) {
 		console.error('Error al cargar invitaciones:', err)
+
 		errorConsorcio.value = extraerMensajeError(
 			err,
 			'No se pudieron consultar las invitaciones a consorcios.'
@@ -623,6 +665,7 @@ async function cerrarActividadAdjudicada(oferta) {
 		const res = await finalizarOferta(oferta.id)
 
 		const idx = misOfertas.value.findIndex((o) => o.id === oferta.id)
+
 		if (idx !== -1) {
 			misOfertas.value[idx] = {
 				...misOfertas.value[idx],
@@ -654,6 +697,7 @@ function abrirFormularioAceptar(inv) {
 	mensajeConsorcio.value = ''
 	errorConsorcio.value = ''
 	invitacionActivaId.value = inv.id
+
 	formRespuesta.recursoOfrecido = inv.loteNombre || inv.ofertaRecursoPrincipal || ''
 	formRespuesta.cantidadOfrecida = 1
 	formRespuesta.recursoNacionalId = null
@@ -667,19 +711,24 @@ function cancelarAceptacion() {
 
 function onSeleccionarRecursoNacional() {
 	const rec = catalogoNacional.value.find(
-		(r) => r.id === Number(formRespuesta.recursoNacionalId)
+		(recurso) => recurso.id === Number(formRespuesta.recursoNacionalId)
 	)
+
 	if (!rec) {
 		formRespuesta.esConsumible = false
 		return
 	}
+
 	formRespuesta.recursoOfrecido = rec.tipoRecurso
+
 	const tipo = (rec.tipoRecurso || '').toLowerCase()
+
 	formRespuesta.esConsumible =
 		tipo.includes('alimento') ||
 		tipo.includes('agua') ||
 		tipo.includes('botiqu') ||
-		tipo.includes('racion')
+		tipo.includes('racion') ||
+		tipo.includes('medicamento')
 }
 
 async function confirmarAceptacion(inv) {
@@ -696,7 +745,24 @@ async function confirmarAceptacion(inv) {
 		return
 	}
 
+	if (formRespuesta.recursoNacionalId) {
+		const recursoSeleccionado = catalogoNacional.value.find(
+			(recurso) => recurso.id === Number(formRespuesta.recursoNacionalId)
+		)
+
+		if (!recursoSeleccionado) {
+			errorConsorcio.value = 'El recurso seleccionado no pertenece a tu inventario.'
+			return
+		}
+
+		if (formRespuesta.cantidadOfrecida > recursoSeleccionado.cantidadDisponible) {
+			errorConsorcio.value = `La cantidad supera tu stock disponible (${recursoSeleccionado.cantidadDisponible}).`
+			return
+		}
+	}
+
 	procesandoId.value = inv.id
+
 	try {
 		await responderInvitacion(inv.id, {
 			aceptada: true,
@@ -706,15 +772,25 @@ async function confirmarAceptacion(inv) {
 			esConsumible: formRespuesta.esConsumible,
 		})
 
-		invitaciones.value = invitaciones.value.filter((item) => item.id !== inv.id)
+		invitaciones.value = invitaciones.value.filter(
+			(item) => item.id !== inv.id
+		)
+
 		invitacionActivaId.value = null
-		mensajeConsorcio.value = `Te uniste correctamente al consorcio de ${inv.ongTitularNombre} para el lote "${inv.loteNombre}".`
-		await cargarMisOfertas()
+
+		mensajeConsorcio.value =
+			`Te uniste correctamente al consorcio de ${inv.ongTitularNombre} para el lote "${inv.loteNombre}".`
+
+		await Promise.all([
+			cargarMisOfertas(),
+			cargarInvitaciones()
+		])
 	} catch (err) {
 		const msg = extraerMensajeError(
 			err,
 			'No se pudo aceptar la invitación al consorcio.'
 		)
+
 		if (msg.toLowerCase().includes('convocatoria no está abierta')) {
 			inv.emergenciaEstado = 'EVALUANDO'
 			invitacionActivaId.value = null
@@ -734,10 +810,15 @@ async function rechazar(inv) {
 
 	try {
 		await responderInvitacion(inv.id, { aceptada: false })
-		invitaciones.value = invitaciones.value.filter((item) => item.id !== inv.id)
+
+		invitaciones.value = invitaciones.value.filter(
+			(item) => item.id !== inv.id
+		)
+
 		if (invitacionActivaId.value === inv.id) {
 			invitacionActivaId.value = null
 		}
+
 		mensajeConsorcio.value = esInvitacionVencida(inv)
 			? `Invitación vencida de ${inv.ongTitularNombre} descartada.`
 			: `Invitación de ${inv.ongTitularNombre} rechazada.`
@@ -752,7 +833,14 @@ async function rechazar(inv) {
 }
 
 onMounted(async () => {
-	await Promise.all([cargarConvocatorias(), cargarInvitaciones(), cargarMisOfertas()])
+	// Primero identifica la ONG, luego carga y filtra sus recursos.
+	await cargarMiOng()
+
+	await Promise.all([
+		cargarConvocatorias(),
+		cargarInvitaciones(),
+		cargarMisOfertas()
+	])
 })
 </script>
 

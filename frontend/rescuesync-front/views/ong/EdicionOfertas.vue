@@ -12,9 +12,13 @@ import {
 	invitarConsorcio,
 } from '@/api/ofertaService.js'
 
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8082/api'
+
 const ofertas = ref([])
 const catalogoNacional = ref([])
 const ongsDisponibles = ref([])
+const miOng = ref('')
+
 const ofertaSeleccionadaId = ref(null)
 const cargando = ref(true)
 const errorCarga = ref('')
@@ -44,6 +48,7 @@ const errorHistorial = ref('')
 const usuarioActual = computed(() => {
 	const token = localStorage.getItem('auth_token')
 	if (!token) return ''
+
 	try {
 		return JSON.parse(atob(token.split('.')[1])).sub || ''
 	} catch {
@@ -52,12 +57,7 @@ const usuarioActual = computed(() => {
 })
 
 const ongsAliadasDisponibles = computed(() => {
-	const base = ongsDisponibles.value.length > 0
-		? ongsDisponibles.value
-		: [
-			{ id: 'cruz-roja', nombre: 'Cruz Roja Argentina', nivelCertificacion: 'NACIONAL', usernameResponsable: 'carlos.ong' },
-			{ id: 'cascos-blancos', nombre: 'Cascos Blancos', nivelCertificacion: 'NACIONAL', usernameResponsable: 'maria.ong' },
-		]
+	const base = ongsDisponibles.value
 
 	return base.filter((o) => {
 		if (o.usernameResponsable && usuarioActual.value) {
@@ -66,6 +66,14 @@ const ongsAliadasDisponibles = computed(() => {
 		return true
 	})
 })
+
+const ofertasVisibles = computed(() =>
+	ofertas.value.filter(
+		(oferta) =>
+			oferta.estado !== 'RECHAZADA' &&
+			!(oferta.emergenciaEstado === 'FINALIZADA' && oferta.estado === 'REGISTRADA')
+	)
+)
 
 const ofertaSeleccionada = computed(() =>
 	ofertasVisibles.value.find(
@@ -80,16 +88,9 @@ const esTitular = computed(() =>
 	)
 )
 
-const ofertasVisibles = computed(() =>
-	ofertas.value.filter(
-		(oferta) =>
-			oferta.estado !== 'RECHAZADA' &&
-			!(oferta.emergenciaEstado === 'FINALIZADA' && oferta.estado === 'REGISTRADA')
-	)
-)
-
 const miParticipacion = computed(() => {
 	if (!ofertaSeleccionada.value || esTitular.value) return null
+
 	return (ofertaSeleccionada.value.participantes || []).find(
 		(p) => p.ongUsuario === usuarioActual.value && p.estado === 'ACEPTADA'
 	) || null
@@ -110,7 +111,52 @@ const puedeFinalizar = computed(() =>
 	)
 )
 
-const seleccionarOferta = (oferta) => {
+// Obtiene la ONG vinculada al usuario autenticado.
+async function cargarMiOng() {
+	const token = localStorage.getItem('auth_token')
+
+	if (!token) {
+		throw new Error('No se encontró el token de autenticación.')
+	}
+
+	const res = await fetch(`${API_BASE_URL}/ongs/mi-ong`, {
+		headers: {
+			Authorization: `Bearer ${token}`,
+		},
+	})
+
+	if (!res.ok) {
+		throw new Error('No se pudo obtener la ONG vinculada al usuario.')
+	}
+
+	const nombre = (await res.text()).trim()
+
+	if (!nombre) {
+		throw new Error('El usuario no tiene una ONG vinculada.')
+	}
+
+	miOng.value = nombre
+}
+
+// Carga el catálogo y filtra exclusivamente los recursos de la ONG actual.
+async function cargarCatalogoPropio() {
+	if (!miOng.value.trim()) {
+		catalogoNacional.value = []
+		return
+	}
+
+	const recursos = await getRecursosDisponibles()
+
+	const listaRecursos = Array.isArray(recursos) ? recursos : []
+	const nombreBuscado = miOng.value.trim().toLowerCase()
+
+	catalogoNacional.value = listaRecursos.filter(
+		(recurso) =>
+			(recurso.ongNombre || '').trim().toLowerCase() === nombreBuscado
+	)
+}
+
+function seleccionarOferta(oferta) {
 	ofertaSeleccionadaId.value = oferta.id
 
 	const propio = oferta.ongUsuario !== usuarioActual.value
@@ -123,8 +169,12 @@ const seleccionarOferta = (oferta) => {
 		recursoOfrecido: propio ? propio.recursoOfrecido : oferta.recursoOfrecido,
 		cantidadOfrecida: propio ? propio.cantidadOfrecida : oferta.cantidadOfrecida,
 		observaciones: oferta.observaciones ?? '',
-		recursoNacionalId: propio ? (propio.recursoNacionalId ?? null) : (oferta.recursoNacionalId ?? null),
-		esConsumible: propio ? Boolean(propio.esConsumible) : Boolean(oferta.esConsumible)
+		recursoNacionalId: propio
+			? (propio.recursoNacionalId ?? null)
+			: (oferta.recursoNacionalId ?? null),
+		esConsumible: propio
+			? Boolean(propio.esConsumible)
+			: Boolean(oferta.esConsumible)
 	}
 
 	mensajeGuardado.value = ''
@@ -138,6 +188,7 @@ const seleccionarOferta = (oferta) => {
 
 async function enviarInvitacionConsorcio() {
 	if (!ofertaSeleccionada.value) return
+
 	errorInvitacion.value = ''
 	mensajeInvitacion.value = ''
 
@@ -147,15 +198,19 @@ async function enviarInvitacionConsorcio() {
 	}
 
 	invitando.value = true
+
 	try {
 		const creada = await invitarConsorcio(ofertaSeleccionada.value.id, {
 			ongNombre: ongInvitadaNombre.value.trim()
 		})
 
 		const listaActual = ofertaSeleccionada.value.participantes || []
+
 		ofertaSeleccionada.value.participantes = [...listaActual, creada]
 		ongInvitadaNombre.value = ''
-		mensajeInvitacion.value = `Invitación enviada a ${creada.ongNombre} (${creada.ongUsuario}).`
+
+		mensajeInvitacion.value =
+			`Invitación enviada a ${creada.ongNombre} (${creada.ongUsuario}).`
 	} catch (err) {
 		errorInvitacion.value = err.message || 'No se pudo enviar la invitación.'
 	} finally {
@@ -194,6 +249,7 @@ function formatearEstadoOferta(estado) {
 		FINALIZADA: 'Finalizada',
 		RECHAZADA: 'No seleccionada',
 	}
+
 	return estados[estado] || estado || 'Registrada'
 }
 
@@ -201,6 +257,7 @@ async function marcarComoFinalizada() {
 	if (!ofertaSeleccionada.value) return
 
 	const ofertaId = ofertaSeleccionada.value.id
+
 	finalizando.value = true
 	mensajeGuardado.value = ''
 	errorGuardar.value = ''
@@ -209,6 +266,7 @@ async function marcarComoFinalizada() {
 		const res = await finalizarOferta(ofertaId)
 
 		const indice = ofertas.value.findIndex((o) => o.id === ofertaId)
+
 		if (indice !== -1) {
 			ofertas.value[indice] = {
 				...ofertas.value[indice],
@@ -228,9 +286,7 @@ async function marcarComoFinalizada() {
 }
 
 async function guardarCambios() {
-	if (!ofertaSeleccionada.value) {
-		return
-	}
+	if (!ofertaSeleccionada.value) return
 
 	const ofertaId = ofertaSeleccionada.value.id
 	const recurso = formulario.value.recursoOfrecido.trim()
@@ -248,6 +304,25 @@ async function guardarCambios() {
 		errorGuardar.value =
 			'La cantidad debe ser un entero mayor o igual que uno.'
 		return
+	}
+
+	// Si se seleccionó un recurso, debe pertenecer al catálogo propio.
+	if (recursoNacionalId) {
+		const recursoPropio = catalogoNacional.value.find(
+			(r) => r.id === Number(recursoNacionalId)
+		)
+
+		if (!recursoPropio) {
+			errorGuardar.value =
+				'El recurso seleccionado no pertenece al inventario de tu organización.'
+			return
+		}
+
+		if (cantidad > recursoPropio.cantidadDisponible) {
+			errorGuardar.value =
+				`La cantidad supera tu stock disponible (${recursoPropio.cantidadDisponible}).`
+			return
+		}
 	}
 
 	guardando.value = true
@@ -285,8 +360,12 @@ async function guardarCambios() {
 				: null
 
 			formulario.value = {
-				recursoOfrecido: propioActualizado ? propioActualizado.recursoOfrecido : actualizada.recursoOfrecido,
-				cantidadOfrecida: propioActualizado ? propioActualizado.cantidadOfrecida : actualizada.cantidadOfrecida,
+				recursoOfrecido: propioActualizado
+					? propioActualizado.recursoOfrecido
+					: actualizada.recursoOfrecido,
+				cantidadOfrecida: propioActualizado
+					? propioActualizado.cantidadOfrecida
+					: actualizada.cantidadOfrecida,
 				observaciones: actualizada.observaciones ?? '',
 				recursoNacionalId: propioActualizado
 					? (propioActualizado.recursoNacionalId ?? null)
@@ -311,9 +390,7 @@ async function guardarCambios() {
 }
 
 function formatearFecha(fecha) {
-	if (!fecha) {
-		return ''
-	}
+	if (!fecha) return ''
 
 	const fechaConvertida = new Date(fecha)
 
@@ -326,14 +403,20 @@ function formatearFecha(fecha) {
 
 onMounted(async () => {
 	try {
-		const [datosOfertas, datosCatalogo, datosOngs] = await Promise.all([
+		// Primero identificamos la ONG autenticada.
+		await cargarMiOng()
+
+		// Después cargamos el catálogo ya filtrado.
+		const [datosOfertas, datosOngs] = await Promise.all([
 			getOfertas(),
-			getRecursosDisponibles().catch(() => []),
 			getOngsDisponibles().catch(() => [])
 		])
+
 		ofertas.value = Array.isArray(datosOfertas) ? datosOfertas : []
-		catalogoNacional.value = Array.isArray(datosCatalogo) ? datosCatalogo : []
 		ongsDisponibles.value = Array.isArray(datosOngs) ? datosOngs : []
+
+		await cargarCatalogoPropio()
+
 	} catch (err) {
 		console.error('Error al cargar ofertas:', err)
 		errorCarga.value = err.message || 'No se pudieron cargar las ofertas.'
