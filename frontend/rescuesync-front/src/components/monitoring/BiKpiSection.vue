@@ -87,20 +87,21 @@ const kpi5ChartData = computed(() => {
 
 // KPI 6: Línea de tendencia (Tiempo medio alerta -> adjudicación)
 const kpi6ChartData = computed(() => {
-	const serie = store.biData?.kpi6TiempoAlertaAdjudicacion?.serieTemporal || []
+	const puntos = store.biData?.kpi6TiempoAlertaAdjudicacion?.serieTemporal ?? []
 	return {
-		labels: serie.map((p) => p.periodo),
+		labels: puntos.map((p) => p.casoLabel),
 		datasets: [
 			{
-				label: 'Horas hasta adjudicación',
-				data: serie.map((p) => p.tiempoMedioHoras),
-				borderColor: '#173b32',
-				backgroundColor: 'rgba(23, 59, 50, 0.12)',
-				pointBackgroundColor: '#dfa04a',
-				pointBorderColor: '#173b32',
-				pointRadius: 5,
-				tension: 0.28,
-				fill: true
+				label: 'Tiempo real (hs)',
+				data: puntos.map((p) => p.tiempoRealHoras),
+				backgroundColor: '#173b32',
+				borderRadius: 3
+			},
+			{
+				label: 'SLA máximo adjudicación (hs)',
+				data: puntos.map((p) => p.slaObjetivoHoras),
+				backgroundColor: '#b8c4c0',
+				borderRadius: 3
 			}
 		]
 	}

@@ -443,23 +443,24 @@ public class MonitoringService {
                 .average()
                 .orElse(0.0);
 
-        DateTimeFormatter ymFmt = DateTimeFormatter.ofPattern("yyyy-MM");
-        Map<String, List<Double>> porPeriodo = new TreeMap<>();
-
-        for (EmergenciaAnalitica e : adjudicadas) {
-            String periodo = e.fechaCreacion() != null ? e.fechaCreacion().format(ymFmt) : "Sin fecha";
-            porPeriodo.computeIfAbsent(periodo, k -> new ArrayList<>()).add(e.horasHastaAdjudicacion());
-        }
-
-        List<Kpi6TendenciaPuntoDto> serie = porPeriodo.entrySet().stream()
-                .map(entry -> new Kpi6TendenciaPuntoDto(
-                        entry.getKey(),
-                        redondear(entry.getValue().stream().mapToDouble(Double::doubleValue).average().orElse(0.0)),
-                        entry.getValue().size()
+        List<Kpi6TendenciaPuntoDto> puntos = adjudicadas.stream()
+                .sorted(Comparator.comparing(
+                        EmergenciaAnalitica::fechaCreacion,
+                        Comparator.nullsLast(Comparator.naturalOrder())
                 ))
+                .map(e -> {
+                    double realHs = redondear(e.horasHastaAdjudicacion());
+                    double slaHs = switch (e.nivelGravedad()) {
+                        case "ALTA" -> 2.0;
+                        case "MEDIA" -> 6.0;
+                        default -> 12.0;
+                    };
+                    String label = "#" + e.id() + " (" + e.nivelGravedad() + ")";
+                    return new Kpi6TendenciaPuntoDto(label, realHs, slaHs);
+                })
                 .toList();
 
-        return new Kpi6AdjudicacionDto(redondear(promGlobal), serie);
+        return new Kpi6AdjudicacionDto(redondear(promGlobal), puntos);
     }
 
     private record CacheEntry<T>(T payload, Instant expiresAt) {
