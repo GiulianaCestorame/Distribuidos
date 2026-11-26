@@ -147,7 +147,7 @@
                 id="lot-category"
                 v-model="newLot.categoria"
                 type="text"
-                placeholder="Ej. ALIMENTOS"
+                placeholder="Ej. Alimentos"
               />
             </div>
 
@@ -168,7 +168,7 @@
                 id="lot-unit"
                 v-model="newLot.unidadMedida"
                 type="text"
-                placeholder="Ej. litros"
+                placeholder="Ej. Litros"
               />
             </div>
           </div>
