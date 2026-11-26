@@ -1,3 +1,4 @@
+
 package com.grupo6.trabajodssd.backend.config;
 
 import com.grupo6.trabajodssd.backend.models.EstadoOng;
@@ -5,11 +6,11 @@ import com.grupo6.trabajodssd.backend.models.OngNacional;
 import com.grupo6.trabajodssd.backend.repositories.OngNacionalRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
-
 @Component
+@Order(2)
 @RequiredArgsConstructor
 public class DataInitializer implements CommandLineRunner {
 
@@ -17,25 +18,39 @@ public class DataInitializer implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        if (ongRepository.count() == 0) {
-            OngNacional cruzRoja = OngNacional.builder()
-                    .cuit("30-12345678-9")
-                    .nombre("Cruz Roja Argentina")
-                    .nivelCertificacion("NACIONAL")
-                    .estado(EstadoOng.HABILITADA)
-                    .usernameResponsable("carlos.ong")
-                    .build();
+        crearOActualizarOng(
+                "30-12345678-9",
+                "Cruz Roja Argentina",
+                "NACIONAL",
+                "carlos.ong"
+        );
 
-            OngNacional cascosBlancos = OngNacional.builder()
-                    .cuit("30-22222222-2")
-                    .nombre("Cascos Blancos")
-                    .nivelCertificacion("REGIONAL")
-                    .estado(EstadoOng.HABILITADA)
-                    .usernameResponsable("maria.ong")
-                    .build();
+        crearOActualizarOng(
+                "30-22222222-2",
+                "Cascos Blancos",
+                "REGIONAL",
+                "maria.ong"
+        );
 
-            ongRepository.saveAll(List.of(cruzRoja, cascosBlancos));
-            System.out.println("ONGs vinculadas a usuarios cargadas en Backend.");
-        }
+        System.out.println("ONGs verificadas y vinculadas a sus responsables.");
+    }
+
+    private void crearOActualizarOng(
+            String cuit,
+            String nombre,
+            String nivelCertificacion,
+            String usernameResponsable
+    ) {
+        OngNacional ong = ongRepository.findByCuit(cuit)
+                .orElseGet(() -> OngNacional.builder()
+                        .cuit(cuit)
+                        .nombre(nombre)
+                        .nivelCertificacion(nivelCertificacion)
+                        .estado(EstadoOng.HABILITADA)
+                        .build());
+
+        ong.setUsernameResponsable(usernameResponsable);
+
+        ongRepository.save(ong);
     }
 }

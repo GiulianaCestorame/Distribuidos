@@ -111,42 +111,14 @@
 					<label for="ongNombre">Organización oferente</label>
 
 					<input
-						v-if="miOng"
 						id="ongNombre"
 						:value="miOng"
 						type="text"
 						readonly
 					/>
 
-					<select
-						v-else-if="ongsDisponibles.length > 0"
-						id="ongNombre"
-						v-model="form.ongNombre"
-						required
-					>
-						<option value="" disabled>
-							Seleccioná tu organización
-						</option>
-						<option
-							v-for="ong in ongsDisponibles"
-							:key="ong.id"
-							:value="ong.nombre"
-						>
-							{{ ong.nombre }} ({{ ong.nivelCertificacion }})
-						</option>
-					</select>
-
-					<input
-						v-else
-						id="ongNombre"
-						v-model="form.ongNombre"
-						type="text"
-						placeholder="Ej. Cruz Roja Argentina"
-						required
-					/>
-
-					<small v-if="miOng">
-						Organización vinculada a tu cuenta autenticada.
+					<small>
+						Organización vinculada: {{ miOng || 'No hay una ONG vinculada a esta cuenta' }}
 					</small>
 				</div>
 
@@ -282,7 +254,7 @@ import { getConvocatorias } from "@/api/emergenciaService.js";
 import { getRecursosDisponibles, getOngsDisponibles } from "@/api/inventarioService.js";
 import { crearOferta } from "@/api/ofertaService.js";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8081";
+const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8082/api";
 
 const emergencias = ref([]);
 const catalogoNacional = ref([]);
