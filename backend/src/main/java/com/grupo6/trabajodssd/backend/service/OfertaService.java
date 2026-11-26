@@ -309,15 +309,16 @@ public class OfertaService {
 
     @Transactional
     public FinalizarActividadResponseDto finalizarOferta(Long ofertaId, String authHeader) {
-        String ongUsuario = null;
-        String ongPassword = "1234";
-        if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            String token = authHeader.substring(7);
-            ongUsuario = jwtUtil.extractUsername(token);
-            String pass = jwtUtil.extractPassword(token);
-            if (pass != null && !pass.isBlank()) {
-                ongPassword = pass;
-            }
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            throw new IllegalStateException("Se requiere iniciar sesión para finalizar una actividad.");
+        }
+
+        String token = authHeader.substring(7);
+        String ongUsuario = jwtUtil.extractUsername(token);
+        String ongPassword = jwtUtil.extractPassword(token);
+
+        if (ongUsuario == null || ongUsuario.isBlank() || ongPassword == null || ongPassword.isBlank()) {
+            throw new IllegalStateException("El token de sesión no contiene credenciales válidas.");
         }
 
         Oferta oferta = ofertaRepository.findById(ofertaId)
@@ -339,7 +340,14 @@ public class OfertaService {
         List<RecursoLiberarDto> acumulados = recolectarRecursosDeOfertasFinalizadas(emergencia);
         try {
             String jsonPayload = objectMapper.writeValueAsString(Map.of("recursos", acumulados));
-            bonitaService.actualizarVariableCaso(caseId, "recursosALiberar", jsonPayload, "java.lang.String");
+            bonitaService.actualizarVariableCaso(
+                    caseId,
+                    "recursosALiberar",
+                    jsonPayload,
+                    "java.lang.String",
+                    ongUsuario,
+                    ongPassword
+            );
         } catch (Exception e) {
             log.warn("No se pudo actualizar recursosALiberar en Bonita: {}", e.getMessage());
         }
@@ -358,7 +366,13 @@ public class OfertaService {
         boolean todasFinalizadas = !ofertasComprometidas.isEmpty()
                 && ofertasComprometidas.stream().allMatch(o -> o.getEstado() == OfertaEstado.FINALIZADA);
 
-        bonitaService.actualizarVariableBooleana(caseId, "ofertasFinalizadas", todasFinalizadas, "john.coord", "1234");
+        bonitaService.actualizarVariableBooleana(
+                caseId,
+                "ofertasFinalizadas",
+                todasFinalizadas,
+                ongUsuario,
+                ongPassword
+        );
 
         return new FinalizarActividadResponseDto(
                 oferta.getId(),

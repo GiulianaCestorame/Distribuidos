@@ -10,76 +10,37 @@ const password = ref('')
 const isLoading = ref(false)
 const errorMessage = ref('')
 
-const ROLES_VALIDOS = [
-  'OPERADOR_MUNICIPAL',
-  'CENTRO_COORDINADOR',
-  'REPRESENTANTE_ONG',
-  'DIRECTIVO',
-]
-
-function normalizarRol(rawRole) {
-  const limpio = String(rawRole || '')
-    .trim()
-    .toUpperCase()
-    .replace(/^ROLE_/, '')
-    .replace(/\s+/g, '_')
-
-  if (ROLES_VALIDOS.includes(limpio)) return limpio
-  if (limpio.includes('ONG')) return 'REPRESENTANTE_ONG'
-  if (limpio.includes('OPERADOR') || limpio.includes('MUNICIP')) return 'OPERADOR_MUNICIPAL'
-  if (limpio.includes('COORDINADOR')) return 'CENTRO_COORDINADOR'
-  if (limpio.includes('DIRECTIVO') || limpio.includes('ADMIN')) return 'DIRECTIVO'
-  return ''
-}
-
-function obtenerRolDesdeRespuesta(data) {
-  let roles = Array.isArray(data?.roles) ? data.roles : []
-
-  if (roles.length === 0 && data?.token) {
-    try {
-      const payload = JSON.parse(atob(data.token.split('.')[1]))
-      const claimRoles = payload.roles || payload.role || payload.authorities || []
-      roles = Array.isArray(claimRoles) ? claimRoles : [claimRoles]
-    } catch {
-      roles = []
-    }
-  }
-
-  for (const rol of roles) {
-    const rolMapeado = normalizarRol(rol)
-    if (rolMapeado) return rolMapeado
-  }
-
-  return ''
-}
-
 const handleLogin = async () => {
   isLoading.value = true
   errorMessage.value = ''
 
   try {
-    const data = await login(email.value, password.value)
-    const rolUsuario = obtenerRolDesdeRespuesta(data)
+    const data = await login(email.value.trim(), password.value)
+    const rutas = router.getRoutes()
+    const rutaDestino = rutas.find((r) => r.meta?.isHome && r.meta?.rolesPermitidos?.includes(data?.rol))?.name
+      || rutas.find((r) => r.meta?.rolesPermitidos?.includes(data?.rol))?.name
 
-    if (!rolUsuario) {
-      errorMessage.value = 'El usuario autenticado no tiene un rol válido asignado en Bonita BPM.'
+    if (!rutaDestino) {
+      errorMessage.value = 'El usuario no tiene un rol válido asignado.'
       return
     }
 
     localStorage.setItem('auth_token', data.token)
-    localStorage.setItem('user_role', rolUsuario)
+    localStorage.setItem('user_role', data.rol)
+    localStorage.setItem('user_data', JSON.stringify({
+      id: data.id,
+      usuario: data.usuario,
+      nombre: data.nombre,
+      email: data.email,
+      rol: data.rol,
+    }))
 
-    const rutasPorRol = {
-      REPRESENTANTE_ONG: 'panel-ong',
-      OPERADOR_MUNICIPAL: 'panel-municipalidad',
-      CENTRO_COORDINADOR: 'publicacion-lotes',
-      DIRECTIVO: 'dashboard-directivo',
-    }
-
-    await router.push({ name: rutasPorRol[rolUsuario] })
+    await router.push({ name: rutaDestino })
   } catch (error) {
     if (error.response?.status === 401 || error.response?.status === 403) {
-      errorMessage.value = 'Usuario o contraseña inválidos.'
+      errorMessage.value = typeof error.response?.data === 'string' && error.response.data
+        ? error.response.data
+        : 'Usuario o contraseña inválidos.'
     } else {
       errorMessage.value = error.message
     }
@@ -133,14 +94,14 @@ const handleLogin = async () => {
           <form class="login-form" @submit.prevent="handleLogin">
 
             <div class="form-group">
-              <label for="email">Correo electrónico</label>
+              <label for="email">Correo electrónico o usuario</label>
               <input
                 id="email"
                 v-model="email"
                 name="email"
-                type="email"
+                type="text"
                 autocomplete="username"
-                placeholder="nombre@organizacion.org"
+                placeholder="nombre@organizacion.org o usuario"
                 required
                 :disabled="isLoading"
               >

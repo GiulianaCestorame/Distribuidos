@@ -4,10 +4,10 @@ import java.util.List;
 
 public record JwtResponse(
         String token,
-        String username,
+        Long id,
+        String usuario,
+        String nombre,
+        String email,
+        String rol,
         List<String> roles
-) {
-    public JwtResponse(String token) {
-        this(token, null, List.of());
-    }
-}
+) {}

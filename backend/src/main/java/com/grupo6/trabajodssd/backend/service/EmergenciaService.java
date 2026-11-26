@@ -120,17 +120,14 @@ public class EmergenciaService {
 
         boolean todosCubiertos = em.getLotes() != null && !em.getLotes().isEmpty()
                 && em.getLotes().stream().allMatch(l ->
-                    (l.getCantidadCubierta() != null ? l.getCantidadCubierta() : 0) >= l.getCantidadRequerida()
-                );
+                (l.getCantidadCubierta() != null ? l.getCantidadCubierta() : 0) >= l.getCantidadRequerida()
+        );
 
         em.setEstado(EstadoEmergencia.EVALUANDO);
         emergenciaRepository.save(em);
 
-        HttpHeaders auth = null;
         try {
-            auth = bonitaService.login("john.coord", "1234");
-            bonitaService.actualizarVariableProceso(
-                    auth,
+            bonitaService.actualizarVariableComoSistema(
                     caseId,
                     "lotesCompletos",
                     String.valueOf(todosCubiertos),
@@ -138,11 +135,8 @@ public class EmergenciaService {
             );
         } catch (Exception e) {
             log.warn("No se pudo actualizar lotesCompletos en Bonita para caso {}: {}", caseId, e.getMessage());
-        } finally {
-            if (auth != null) {
-                bonitaService.logout(auth);
-            }
         }
+
         return mapearADetalleDto(em);
     }
 
@@ -160,7 +154,7 @@ public class EmergenciaService {
             String[] creds = extraerCredencialesBonita(authHeader);
             auth = bonitaService.login(creds[0], creds[1]);
 
-            String url = "http://localhost:8080/bonita/API/bpm/humanTask?f=caseId=" + caseId;
+            String url = bonitaService.getBonitaUrl() + "/API/bpm/humanTask?f=caseId=" + caseId;
             ResponseEntity<String> res = restTemplate.exchange(url, HttpMethod.GET, new HttpEntity<>(auth), String.class);
             JsonNode root = objectMapper.readTree(res.getBody());
 
@@ -245,13 +239,13 @@ public class EmergenciaService {
                 String token = authHeader.substring(7);
                 String u = jwtUtil.extractUsername(token);
                 String p = jwtUtil.extractPassword(token);
-                if (u != null && p != null) {
+                if (u != null && !u.isBlank() && p != null && !p.isBlank()) {
                     return new String[]{u, p};
                 }
             } catch (Exception ignored) {
             }
         }
-        return new String[]{"john.coord", "1234"};
+        throw new IllegalStateException("Se requiere iniciar sesión con un token JWT válido para operar con Bonita BPM.");
     }
 
     public EmergenciaDetalleDto mapearADetalleDto(Emergencia em) {
@@ -455,7 +449,7 @@ public class EmergenciaService {
 
         if (emergencia.getCaseId() != null && !emergencia.getCaseId().isBlank()) {
             try {
-                bonitaService.actualizarVariableCaso(
+                bonitaService.actualizarVariableComoSistema(
                         emergencia.getCaseId(),
                         "ofertasFinalizadas",
                         String.valueOf(todasFinalizadas),
@@ -608,11 +602,10 @@ public class EmergenciaService {
         String[] creds = extraerCredencialesBonita(authHeader);
 
         if (caseId != null && !caseId.isBlank()) {
-            // 1. Marcar ofertasFinalizadas = true en Bonita
+            // 1. Marcar ofertasFinalizadas = true en Bonita con el usuario logueado
             bonitaService.actualizarVariableBooleana(caseId, "ofertasFinalizadas", true, creds[0], creds[1]);
 
-            // 2. Completar tareas pendientes en Bonita para que el token llegue al Evento de Fin
-            bonitaService.completarTareaSiExiste(caseId, "Marcar Actividades como Finalizadas", "carlos.ong", "1234");
+            // 2. Completar la tarea del Coordinador si seguía abierta
             bonitaService.completarTareaSiExiste(caseId, "7. Monitorear Ejecución en Terreno", creds[0], creds[1]);
         }
 

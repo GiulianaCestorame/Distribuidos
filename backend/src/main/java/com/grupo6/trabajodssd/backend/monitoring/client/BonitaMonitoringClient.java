@@ -2,8 +2,6 @@ package com.grupo6.trabajodssd.backend.monitoring.client;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.grupo6.trabajodssd.backend.auth.BonitaUserConnection;
-import com.grupo6.trabajodssd.backend.jwt.JwtUtil;
 import com.grupo6.trabajodssd.backend.monitoring.config.MonitoringProperties;
 import com.grupo6.trabajodssd.backend.service.BonitaService;
 import lombok.RequiredArgsConstructor;
@@ -32,7 +30,6 @@ import java.util.Map;
 public class BonitaMonitoringClient {
 
     private final BonitaService bonitaService;
-    private final JwtUtil jwtUtil;
     private final MonitoringProperties properties;
 
     private final RestTemplate restTemplate = new RestTemplate();
@@ -85,8 +82,7 @@ public class BonitaMonitoringClient {
     public BonitaLiveSnapshot fetchLiveSnapshot(String authHeader) {
         HttpHeaders bonitaHeaders = null;
         try {
-            String[] creds = resolveCredentials(authHeader);
-            bonitaHeaders = bonitaService.login(creds[0], creds[1]);
+            bonitaHeaders = bonitaService.loginTecnico();
             String baseUrl = properties.getBonita().getUrl();
 
             String processId = resolveProcessDefinitionId(bonitaHeaders, baseUrl);
@@ -153,11 +149,9 @@ public class BonitaMonitoringClient {
     public BonitaHistoricalSnapshot fetchHistoricalSnapshot(String authHeader) {
         HttpHeaders bonitaHeaders = null;
         try {
-            String[] creds = resolveCredentials(authHeader);
-            bonitaHeaders = bonitaService.login(creds[0], creds[1]);
+            bonitaHeaders = bonitaService.loginTecnico();
             String baseUrl = properties.getBonita().getUrl();
 
-            // 1. Casos archivados (indexados por sourceObjectId = caseId original)
             List<JsonNode> archivedCases = getArray(bonitaHeaders, baseUrl + "/API/bpm/archivedCase?p=0&c=500");
             Map<String, ArchivedCaseSummary> archivedMap = new HashMap<>();
             for (JsonNode ac : archivedCases) {
@@ -171,7 +165,6 @@ public class BonitaMonitoringClient {
                 }
             }
 
-            // 2. Nodos de flujo archivados para detectar publicación, reaperturas y adjudicación
             List<JsonNode> completedNodes = getArray(bonitaHeaders,
                     baseUrl + "/API/bpm/archivedFlowNode?p=0&c=1000&f=state=completed");
 
@@ -267,20 +260,5 @@ public class BonitaMonitoringClient {
         if (node == null || !node.hasNonNull(field)) return null;
         String val = node.get(field).asText();
         return val.isBlank() ? null : val;
-    }
-
-    private String[] resolveCredentials(String authHeader) {
-        if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            try {
-                String token = authHeader.substring(7);
-                String user = jwtUtil.extractUsername(token);
-                String pass = jwtUtil.extractPassword(token);
-                if (user != null && pass != null) {
-                    return new String[]{user, pass};
-                }
-            } catch (Exception ignored) {
-            }
-        }
-        return BonitaUserConnection.getBonitaUser("admin");
     }
 }
