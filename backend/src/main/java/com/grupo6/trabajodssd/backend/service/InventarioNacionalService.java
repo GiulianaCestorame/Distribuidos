@@ -2,7 +2,6 @@ package com.grupo6.trabajodssd.backend.service;
 
 import com.grupo6.trabajodssd.backend.dto.OngNacionalDto;
 import com.grupo6.trabajodssd.backend.dto.RecursoInventarioDto;
-import com.grupo6.trabajodssd.backend.models.OngNacional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
@@ -54,40 +53,6 @@ public class InventarioNacionalService {
         }
     }
 
-    public void validarDisponibilidadRecurso(Long recursoNacionalId, Integer cantidadSolicitada) {
-        if (recursoNacionalId == null || cantidadSolicitada == null) {
-            return;
-        }
-
-        List<RecursoInventarioDto> recursos;
-        try {
-            recursos = listarRecursos();
-        } catch (Exception e) {
-            log.warn("No se pudo validar stock en API Cloud (se continúa en modo tolerante a fallos): {}", e.getMessage());
-            return;
-        }
-
-        RecursoInventarioDto recurso = recursos.stream()
-                .filter(r -> r.id() != null && r.id().equals(recursoNacionalId))
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "El recurso nacional con ID " + recursoNacionalId + " no existe en el Sistema Nacional."
-                ));
-
-        if ("BLOQUEADO".equalsIgnoreCase(recurso.estado()) || "AGOTADO".equalsIgnoreCase(recurso.estado())) {
-            throw new IllegalStateException(
-                    "El recurso '" + recurso.tipoRecurso() + "' (" + recurso.ongNombre() + ") no se encuentra disponible (estado: " + recurso.estado() + ")."
-            );
-        }
-
-        int disponible = recurso.cantidadDisponible() != null ? recurso.cantidadDisponible() : 0;
-        if (disponible < cantidadSolicitada) {
-            throw new IllegalStateException(
-                    "Stock insuficiente en el Sistema Nacional para '" + recurso.tipoRecurso()
-                            + "'. Disponible: " + disponible + ", ofrecido: " + cantidadSolicitada + "."
-            );
-        }
-    }
 
     public List<OngNacionalDto> listarOngsHabilitadas() {
         try {
@@ -107,130 +72,6 @@ public class InventarioNacionalService {
         } catch (Exception e) {
             log.warn("No se pudo obtener el listado de ONGs desde API Cloud: {}", e.getMessage());
             return List.of();
-        }
-    }
-
-    public Map<?, ?> registrarOngEnCloud(String cuit, String nombre, String nivelCertificacion) {
-        String token = obtenerToken();
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.setBearerAuth(token);
-
-        Map<String, String> body = Map.of(
-                "cuit", cuit.trim(),
-                "nombre", nombre.trim(),
-                "nivelCertificacion", nivelCertificacion.trim().toUpperCase()
-        );
-
-        var entity = new HttpEntity<>(body, headers);
-
-        return restTemplate.postForObject(
-                apiCloudUrl + "/api/ongs/register",
-                entity,
-                Map.class
-        );
-    }
-
-    public ValidacionOngService.ResultadoEvaluacion validarOngEnSistemaNacional(
-            OngNacional ong,
-            Long loteId,
-            String tipoRecurso,
-            Integer cantidad,
-            ValidacionOngService fallbackService
-    ) {
-        try {
-            String token = obtenerToken();
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            headers.setBearerAuth(token);
-
-            List<OngNacionalDto> ongsCloud = listarOngsHabilitadas();
-            Long ongCloudId = ongsCloud.stream()
-                    .filter(o -> (o.cuit() != null && o.cuit().equalsIgnoreCase(ong.getCuit()))
-                            || (o.nombre() != null && o.nombre().equalsIgnoreCase(ong.getNombre())))
-                    .map(OngNacionalDto::id)
-                    .findFirst()
-                    .orElse(null);
-
-            if (ongCloudId != null) {
-                Map<String, Object> body = Map.of(
-                        "ongId", ongCloudId,
-                        "loteId", loteId != null ? loteId : 1L,
-                        "tipoRecurso", tipoRecurso != null ? tipoRecurso : "GENERAL",
-                        "cantidad", cantidad != null ? cantidad : 1
-                );
-
-                Map<?, ?> res = restTemplate.postForObject(
-                        apiCloudUrl + "/api/ongs/validar",
-                        new HttpEntity<>(body, headers),
-                        Map.class
-                );
-
-                if (res != null) {
-                    Integer competencia = res.get("nivelCompetencia") instanceof Number n ? n.intValue() : 1;
-                    String riesgo = res.get("nivelRiesgo") != null ? res.get("nivelRiesgo").toString() : "BAJO";
-                    boolean habilitada = Boolean.TRUE.equals(res.get("habilitada"));
-                    String obs = res.get("observaciones") != null
-                            ? res.get("observaciones").toString()
-                            : "Validada por Sistema Nacional";
-                    return new ValidacionOngService.ResultadoEvaluacion(competencia, riesgo, habilitada, obs);
-                }
-            }
-        } catch (Exception e) {
-            log.warn("API-Cloud no disponible para validar ONG '{}', usando evaluación local: {}",
-                    ong.getNombre(), e.getMessage());
-        }
-        return fallbackService.evaluarOng(ong);
-    }
-
-    public void bloquearRecursoEnCloud(Long recursoId, Integer cantidad) {
-        if (recursoId == null || cantidad == null || cantidad <= 0) {
-            return;
-        }
-
-        String token = obtenerToken();
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.setBearerAuth(token);
-
-        Map<String, Object> body = Map.of(
-                "recursoId", recursoId,
-                "cantidad", cantidad
-        );
-
-        var entity = new HttpEntity<>(body, headers);
-
-        restTemplate.postForEntity(
-                apiCloudUrl + "/api/recursos/bloquear",
-                entity,
-                String.class
-        );
-        log.info("Recurso ID {} bloqueado en API Cloud (cantidad comprometida: {}).", recursoId, cantidad);
-    }
-
-    public void liberarRecursos(List<?> recursosALiberar) {
-        if (recursosALiberar == null || recursosALiberar.isEmpty()) {
-            return;
-        }
-
-        try {
-            String token = obtenerToken();
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            headers.setBearerAuth(token);
-
-            for (Object item : recursosALiberar) {
-                var entity = new HttpEntity<>(item, headers);
-                restTemplate.postForEntity(
-                        apiCloudUrl + "/api/recursos/liberar",
-                        entity,
-                        String.class
-                );
-            }
-            log.info("Recursos liberados individualmente en API Cloud: {}", recursosALiberar);
-        } catch (Exception e) {
-            log.warn("No se pudieron liberar recursos directamente en API Cloud: {}", e.getMessage());
         }
     }
 

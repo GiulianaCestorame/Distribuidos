@@ -1,9 +1,6 @@
 package com.grupo6.trabajodssd.backend.controller;
 
-import com.grupo6.trabajodssd.backend.dto.AdjudicarOfertasRequestDto;
-import com.grupo6.trabajodssd.backend.dto.DecisionCoordinadorRequestDto;
-import com.grupo6.trabajodssd.backend.dto.EmergenciaDetalleDto;
-import com.grupo6.trabajodssd.backend.dto.OfertaResponseDto;
+import com.grupo6.trabajodssd.backend.dto.*;
 import com.grupo6.trabajodssd.backend.jwt.JwtUtil;
 import com.grupo6.trabajodssd.backend.models.Emergencia;
 import com.grupo6.trabajodssd.backend.repositories.EmergenciaRepository;
@@ -187,6 +184,14 @@ public class EmergenciaController {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body("Error al completar monitoreo en Bonita BPM: " + e.getMessage());
         }
+    }
+
+    @Description("Endpoint de callback para que Bonita persista la evaluación de ofertas devuelta por la API Cloud")
+    @PostMapping("/by-case/{caseId}/resultado-validacion")
+    public ResponseEntity<EmergenciaDetalleDto> guardarResultadoValidacionBonita(
+            @PathVariable String caseId,
+            @RequestBody ResultadoValidacionRequestDto request) {
+        return ResponseEntity.ok(emergenciaService.procesarResultadoValidacion(caseId, request));
     }
 
 }
