@@ -147,10 +147,6 @@
 						v-model="form.recursoNacionalId"
 						@change="onSeleccionarRecursoNacional"
 					>
-						<option :value="null">
-							Sin vinculación nacional (recurso local)
-						</option>
-
 						<option
 							v-for="rec in catalogoNacional"
 							:key="rec.id"
@@ -305,15 +301,13 @@ const recursoNacionalActual = computed(() => {
 });
 
 const maximoOfrecible = computed(() => {
-	if (!loteActual.value) return 0;
-	if (!recursoNacionalActual.value) {
-		return loteActual.value.cantidadRequerida;
-	}
-	return Math.min(
-		loteActual.value.cantidadRequerida,
-		recursoNacionalActual.value.cantidadDisponible
-	);
-});
+    if (!loteActual.value || !recursoNacionalActual.value) return 0;
+
+    return Math.min(
+        loteActual.value.cantidadRequerida,
+        recursoNacionalActual.value.cantidadDisponible
+    );
+})
 
 function obtenerUsuarioDesdeJwt() {
 	const token = localStorage.getItem("auth_token");
@@ -456,6 +450,18 @@ async function registrarOferta() {
 		return;
 	}
 
+	// La oferta debe estar vinculada a un recurso del inventario de la ONG.
+	if (!form.recursoNacionalId || !recursoNacionalActual.value) {
+		error.value =
+			"Debés seleccionar un recurso disponible de tu inventario.";
+		return;
+	}
+
+	if (recursoNacionalActual.value.cantidadDisponible < 1) {
+		error.value = "No tenés unidades disponibles de este recurso.";
+		return;
+	}
+
 	if (!form.recursoOfrecido.trim()) {
 		error.value =
 			"El detalle del recurso o personal ofrecido es obligatorio.";
@@ -480,11 +486,11 @@ async function registrarOferta() {
 	}
 
 	if (
-		recursoNacionalActual.value &&
-		form.cantidadOfrecida > recursoNacionalActual.value.cantidadDisponible
+		form.cantidadOfrecida >
+		recursoNacionalActual.value.cantidadDisponible
 	) {
 		error.value =
-			`La cantidad ofrecida supera el stock disponible en el Sistema Nacional ` +
+			`La cantidad ofrecida supera tu stock disponible ` +
 			`(${recursoNacionalActual.value.cantidadDisponible}).`;
 		return;
 	}
