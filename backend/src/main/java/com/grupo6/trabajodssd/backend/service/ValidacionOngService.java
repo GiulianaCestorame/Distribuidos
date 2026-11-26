@@ -19,24 +19,17 @@ public class ValidacionOngService {
                 ? ong.getNivelCertificacion().toUpperCase()
                 : "LOCAL";
 
-        String nivelRiesgo;
-        Integer nivelCompetencia;
+        int nivelCompetencia = switch (certificacion) {
+            case "NACIONAL" -> 1;
+            case "REGIONAL" -> 2;
+            default -> 3;
+        };
 
-        switch (certificacion) {
-            case "LOCAL":
-                nivelRiesgo = "ALTO";
-                nivelCompetencia = 3; // Nivel 3: Apoyo Secundario / Supervisado
-                break;
-            case "REGIONAL":
-                nivelRiesgo = "MEDIO";
-                nivelCompetencia = 2; // Nivel 2: Apoyo General
-                break;
-            case "NACIONAL":
-            default:
-                nivelRiesgo = "BAJO";
-                nivelCompetencia = 1; // Nivel 1: Lote Principal
-                break;
-        }
+        String nivelRiesgo = switch (certificacion) {
+            case "NACIONAL" -> "BAJO";
+            case "REGIONAL" -> "MEDIO";
+            default -> "ALTO";
+        };
 
         boolean habilitada = ong.getEstado() == EstadoOng.HABILITADA;
         if (!habilitada) {
@@ -44,8 +37,8 @@ public class ValidacionOngService {
             nivelCompetencia = 3;
         }
 
-        String observaciones = "ONG evaluada correctamente (" + certificacion
-                + "). Asignada a nivel de competencia " + nivelCompetencia;
+        String observaciones = "Evaluación de respaldo (" + certificacion
+                + "). Nivel competencia " + nivelCompetencia;
 
         return new ResultadoEvaluacion(nivelCompetencia, nivelRiesgo, habilitada, observaciones);
     }

@@ -1,7 +1,8 @@
 package com.grupo6.trabajodssd.backend.service;
 
-import com.grupo6.trabajodssd.backend.dto.RecursoInventarioDto;
 import com.grupo6.trabajodssd.backend.dto.OngNacionalDto;
+import com.grupo6.trabajodssd.backend.dto.RecursoInventarioDto;
+import com.grupo6.trabajodssd.backend.models.OngNacional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
@@ -37,7 +38,7 @@ public class InventarioNacionalService {
             HttpHeaders headers = new HttpHeaders();
             headers.setBearerAuth(token);
 
-            HttpEntity<Void> entity = new HttpEntity<>(headers);
+            var entity = new HttpEntity<>(headers);
 
             RecursoInventarioDto[] recursos = restTemplate.exchange(
                     apiCloudUrl + "/api/recursos",
@@ -93,7 +94,7 @@ public class InventarioNacionalService {
             String token = obtenerToken();
             HttpHeaders headers = new HttpHeaders();
             headers.setBearerAuth(token);
-            HttpEntity<Void> entity = new HttpEntity<>(headers);
+            var entity = new HttpEntity<>(headers);
 
             OngNacionalDto[] ongs = restTemplate.exchange(
                     apiCloudUrl + "/api/ongs/available",
@@ -109,60 +110,30 @@ public class InventarioNacionalService {
         }
     }
 
-    private String obtenerToken() {
+    public Map<?, ?> registrarOngEnCloud(String cuit, String nombre, String nivelCertificacion) {
+        String token = obtenerToken();
+
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.setBearerAuth(token);
 
         Map<String, String> body = Map.of(
-                "username", username,
-                "password", password
+                "cuit", cuit.trim(),
+                "nombre", nombre.trim(),
+                "nivelCertificacion", nivelCertificacion.trim().toUpperCase()
         );
 
-        HttpEntity entity =
-                new HttpEntity<>(body, headers);
+        var entity = new HttpEntity<>(body, headers);
 
-        Map<?, ?> response = restTemplate.postForObject(
-                apiCloudUrl + "/api/auth/login",
+        return restTemplate.postForObject(
+                apiCloudUrl + "/api/ongs/register",
                 entity,
                 Map.class
         );
-
-        if (response == null || response.get("token") == null) {
-            throw new IllegalStateException(
-                    "La API nacional no devolvió un token de autenticación."
-            );
-        }
-
-        return response.get("token").toString();
-    }
-
-    public void liberarRecursos(List<Map<String, Object>> recursosALiberar) {
-        if (recursosALiberar == null || recursosALiberar.isEmpty()) {
-            return;
-        }
-
-        try {
-            String token = obtenerToken();
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            headers.setBearerAuth(token);
-
-            HttpEntity<List<Map<String, Object>>> entity =
-                    new HttpEntity<List<Map<String, Object>>>(recursosALiberar, headers);
-
-            restTemplate.postForEntity(
-                    apiCloudUrl + "/api/recursos/liberar",
-                    entity,
-                    String.class
-            );
-            log.info("Recursos liberados directamente en API Cloud: {}", recursosALiberar);
-        } catch (Exception e) {
-            log.warn("No se pudieron liberar recursos directamente en API Cloud: {}", e.getMessage());
-        }
     }
 
     public ValidacionOngService.ResultadoEvaluacion validarOngEnSistemaNacional(
-            com.grupo6.trabajodssd.backend.models.OngNacional ong,
+            OngNacional ong,
             Long loteId,
             String tipoRecurso,
             Integer cantidad,
@@ -211,5 +182,81 @@ public class InventarioNacionalService {
                     ong.getNombre(), e.getMessage());
         }
         return fallbackService.evaluarOng(ong);
+    }
+
+    public void bloquearRecursoEnCloud(Long recursoId, Integer cantidad) {
+        if (recursoId == null || cantidad == null || cantidad <= 0) {
+            return;
+        }
+
+        String token = obtenerToken();
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.setBearerAuth(token);
+
+        Map<String, Object> body = Map.of(
+                "recursoId", recursoId,
+                "cantidad", cantidad
+        );
+
+        var entity = new HttpEntity<>(body, headers);
+
+        restTemplate.postForEntity(
+                apiCloudUrl + "/api/recursos/bloquear",
+                entity,
+                String.class
+        );
+        log.info("Recurso ID {} bloqueado en API Cloud (cantidad comprometida: {}).", recursoId, cantidad);
+    }
+
+    public void liberarRecursos(List<?> recursosALiberar) {
+        if (recursosALiberar == null || recursosALiberar.isEmpty()) {
+            return;
+        }
+
+        try {
+            String token = obtenerToken();
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            headers.setBearerAuth(token);
+
+            for (Object item : recursosALiberar) {
+                var entity = new HttpEntity<>(item, headers);
+                restTemplate.postForEntity(
+                        apiCloudUrl + "/api/recursos/liberar",
+                        entity,
+                        String.class
+                );
+            }
+            log.info("Recursos liberados individualmente en API Cloud: {}", recursosALiberar);
+        } catch (Exception e) {
+            log.warn("No se pudieron liberar recursos directamente en API Cloud: {}", e.getMessage());
+        }
+    }
+
+    private String obtenerToken() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        Map<String, String> body = Map.of(
+                "username", username,
+                "password", password
+        );
+
+        var entity = new HttpEntity<>(body, headers);
+
+        Map<?, ?> response = restTemplate.postForObject(
+                apiCloudUrl + "/api/auth/login",
+                entity,
+                Map.class
+        );
+
+        if (response == null || response.get("token") == null) {
+            throw new IllegalStateException(
+                    "La API nacional no devolvió un token de autenticación."
+            );
+        }
+
+        return response.get("token").toString();
     }
 }

@@ -1,7 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 import Login from '../../views/AppLogin.vue'
-import PanelPrincipalMunicipio from '../../views/municipalidad/PanelPrincipalMunicipio.vue'
 import AltaEmergenciaView from '../../views/municipalidad/AltaEmergenciaView.vue'
 import AdjudicacionOfertasView from '../../views/municipalidad/AdjudicacionOfertasView.vue'
 import PublicacionLotesView from '../../views/centro-coordinador/PublicacionLotesView.vue'
@@ -22,13 +21,13 @@ const routes = [
     path: '/centro-coordinador/lotes',
     name: 'publicacion-lotes',
     component: PublicacionLotesView,
-    meta: { requiresAuth: true, rolesPermitidos: ['CENTRO_COORDINADOR'] }
+    meta: { requiresAuth: true, isHome: true, rolesPermitidos: ['CENTRO_COORDINADOR'] }
   },
   {
     path: '/ong',
     name: 'panel-ong',
     component: PanelPrincipalONG,
-    meta: { requiresAuth: true, rolesPermitidos: ['REPRESENTANTE_ONG'] },
+    meta: { requiresAuth: true, isHome: true, rolesPermitidos: ['REPRESENTANTE_ONG'] },
   },
   {
     path: '/ong/notificaciones',
@@ -58,13 +57,13 @@ const routes = [
     path: '/directivo/dashboard',
     name: 'dashboard-directivo',
     component: DashboardDirectivoView,
-    meta: { requiresAuth: true, rolesPermitidos: ['DIRECTIVO'] }
+    meta: { requiresAuth: true, isHome: true, rolesPermitidos: ['DIRECTIVO'] }
   },
   {
     path: '/municipalidad',
     name: 'panel-municipalidad',
     component: PanelPrincipalMunicipalidad,
-    meta: { requiresAuth: true, rolesPermitidos: ['OPERADOR_MUNICIPAL'] }
+    meta: { requiresAuth: true, isHome: true, rolesPermitidos: ['OPERADOR_MUNICIPAL'] }
   },
   {
     path: '/municipalidad/ofertas',
@@ -91,40 +90,35 @@ export const router = createRouter({
   routes
 })
 
-export default router
-
-// CONTROL DE LAS RUTAS
+function obtenerRutaInicio(rol) {
+  if (!rol) return null
+  const ruta = routes.find((r) => r.meta?.isHome && r.meta?.rolesPermitidos?.includes(rol))
+    || routes.find((r) => r.meta?.rolesPermitidos?.includes(rol))
+  return ruta?.name || null
+}
 
 router.beforeEach((to, from, next) => {
-  // PROVISORIO: Leer los datos Mock que se guardan al submittear el Login.
-  const token = localStorage.getItem('auth_token') // Indica si el usuario está autenticado
+  const token = localStorage.getItem('auth_token')
   const userRole = localStorage.getItem('user_role')
+  const rutaInicio = obtenerRutaInicio(userRole)
 
-  // CASO 1: Si la ruta requiere estar autenticado, y el usuario no lo está...
-  if (to.meta.requiresAuth && (!token || token == '')) return next({ name: 'login' }) // Regresarlo a la view de Login.
-
-  // CASO 2: Si el usuario está autenticado, y quiere ir al Login...
-  if (to.name == 'login' && token) {
-    if (userRole == 'REPRESENTANTE_ONG') { return next({ name: "panel-ong" }) }
-    else if (userRole == 'CENTRO_COORDINADOR') { return next({ name: "publicacion-lotes" }) }
-    else if (userRole == 'OPERADOR_MUNICIPAL') { return next({ name: 'panel-municipalidad' }) }
-    else if (userRole === 'DIRECTIVO') { return next({ name: 'dashboard-directivo' }) }
+  if (to.meta.requiresAuth && !token) {
+    return next({ name: 'login' })
   }
 
-  // CASO 3: Si la ruta requiere de un rol en específico...
-  if (to.meta.rolesPermitidos && !to.meta.rolesPermitidos.includes(userRole)) {
-    if (userRole === 'REPRESENTANTE_ONG') return next({ name: 'panel-ong' }) // Redirigir al usuario con rol ONG a la página que puede ver.
-    else if (userRole == 'CENTRO_COORDINADOR') { return next({ name: "publicacion-lotes" }) }
-    else if (userRole == 'OPERADOR_MUNICIPAL') { return next({ name: 'panel-municipalidad' }) }
-    else if (userRole === 'DIRECTIVO') { return next({ name: 'dashboard-directivo' }) }
+  if (to.name === 'login' && token) {
+    if (rutaInicio) return next({ name: rutaInicio })
+    localStorage.clear()
+    return next()
+  }
 
-    // Si no se reconoce el rol...
+  if (to.meta.rolesPermitidos && !to.meta.rolesPermitidos.includes(userRole)) {
+    if (rutaInicio) return next({ name: rutaInicio })
     localStorage.clear()
     return next({ name: 'login' })
   }
 
-
-
-  // CASO DEFAULT: Si cumple con todas las reglas, entonces permitirle navegar sin problemas.
   next()
 })
+
+export default router
