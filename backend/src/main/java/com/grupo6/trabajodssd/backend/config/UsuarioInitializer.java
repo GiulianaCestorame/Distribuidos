@@ -30,8 +30,7 @@ public class UsuarioInitializer implements CommandLineRunner {
         crearSiNoExiste("maria.ong", "María Cascos Blancos",
                 "maria.ong@ong.com", "1234", Rol.REPRESENTANTE_ONG);
 
-        crearSiNoExiste("juana.direc", "Directivo General",
-                "directivo@mun.com", "1234", Rol.DIRECTIVO);
+        crearOActualizarDirectivo();
     }
 
     private void crearSiNoExiste(
@@ -54,5 +53,21 @@ public class UsuarioInitializer implements CommandLineRunner {
         u.setRol(rol);
 
         usuarioRepository.save(u);
+    }
+
+    private void crearOActualizarDirectivo() {
+        Usuario directivo = usuarioRepository
+                .findByEmailIgnoreCaseOrUsuarioIgnoreCase(
+                        "directivo@mun.com", "juana.direc"
+                )
+                .orElseGet(Usuario::new);
+
+        directivo.setUsuario("juana.direc");
+        directivo.setNombre("Directivo General");
+        directivo.setEmail("directivo@mun.com");
+        directivo.setContra("1234");
+        directivo.setRol(Rol.DIRECTIVO);
+
+        usuarioRepository.save(directivo);
     }
 }
