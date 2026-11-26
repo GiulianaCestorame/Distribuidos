@@ -27,15 +27,11 @@ public class MonitoringExportService {
         sb.append("Fecha Generacion;").append(bi.timestampConsulta()).append("\n");
         sb.append("Modo Hibrido Simulado;").append(bi.modoHibridoActivo() ? "SI" : "NO").append("\n\n");
 
-        sb.append("KPI 1 - RESOLUCION EN TERMINO POR GRAVEDAD\n");
-        sb.append("Gravedad;Cerradas;En Termino;Tasa Cumplimiento (%);Tiempo Medio (hs);SLA Objetivo (hs)\n");
+        sb.append("KPI 1 - EMERGENCIAS FINALIZADAS POR GRAVEDAD\n");
+        sb.append("Gravedad;Finalizadas\n");
         for (Kpi1GravedadDto k : bi.kpi1ResolucionPorGravedad()) {
             sb.append(k.gravedad()).append(";")
-              .append(k.totalCerradas()).append(";")
-              .append(k.enTermino()).append(";")
-              .append(k.tasaCumplimientoPct()).append(";")
-              .append(k.tiempoMedioHoras()).append(";")
-              .append(k.slaObjetivoHoras()).append("\n");
+              .append(k.totalCerradas()).append("\n");
         }
 
         sb.append("\nKPI 2 Y KPI 4 - REAPERTURAS Y COBERTURA\n");

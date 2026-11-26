@@ -2,6 +2,10 @@ package com.grupo6.trabajodssd.backend.monitoring.client;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.time.temporal.ChronoField;
+import java.util.stream.Collectors;
 import com.grupo6.trabajodssd.backend.monitoring.config.MonitoringProperties;
 import com.grupo6.trabajodssd.backend.service.BonitaService;
 import lombok.RequiredArgsConstructor;
@@ -18,11 +22,11 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Comparator;
 
 @Slf4j
 @Component
@@ -38,13 +42,33 @@ public class BonitaMonitoringClient {
     private static final DateTimeFormatter BONITA_DATE_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
 
+    private static final DateTimeFormatter BONITA_DATE_FORMATTER = new DateTimeFormatterBuilder()
+            .appendPattern("yyyy-MM-dd HH:mm:ss")
+            .appendOptional(new DateTimeFormatterBuilder()
+                    .appendFraction(ChronoField.MILLI_OF_SECOND, 1, 3, true)
+                    .toFormatter())
+            .toFormatter();
+
+    private LocalDateTime parseBonitaDateSafe(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            return LocalDateTime.parse(raw.trim(), BONITA_DATE_FORMATTER);
+        } catch (Exception e) {
+            try {
+                return java.time.OffsetDateTime.parse(raw.trim()).toLocalDateTime();
+            } catch (Exception ignored) {
+                return null;
+            }
+        }
+    }
+
     public record BonitaLiveSnapshot(
             boolean connected,
             String statusMessage,
             Map<String, JsonNode> activeCasesById,
             Map<String, JsonNode> readyHumanTasksByCaseId,
             Map<String, JsonNode> waitingActivitiesByCaseId,
-            List<JsonNode> completedFlowNodes
+            List<CompletedActivityDuration> completedActivityDurations
     ) {
         public static BonitaLiveSnapshot disconnected(String reason) {
             return new BonitaLiveSnapshot(false, reason, Map.of(), Map.of(), Map.of(), List.of());
@@ -68,6 +92,12 @@ public class BonitaMonitoringClient {
             return reopeningsCount > 0 || publishCount > 1;
         }
     }
+
+    public record CompletedActivityDuration(
+            String caseId,
+            String activityName,
+            double durationMinutes
+    ) {}
 
     public record BonitaHistoricalSnapshot(
             boolean connected,
@@ -101,8 +131,28 @@ public class BonitaMonitoringClient {
                     baseUrl + "/API/bpm/activity?p=0&c=200&f=state=waiting");
             Map<String, JsonNode> waitingByCaseId = indexByField(waitingActivities, "caseId");
 
-            List<JsonNode> completedNodes = getArray(bonitaHeaders,
+            List<JsonNode> allArchivedCompleted = getArray(bonitaHeaders,
                     baseUrl + "/API/bpm/archivedFlowNode?p=0&c=500&f=state=completed");
+
+            Map<String, List<JsonNode>> nodesByRootCase = allArchivedCompleted.stream()
+                    .collect(Collectors.groupingBy(n -> {
+                        String rootId = textOrNull(n, "rootContainerId");
+                        return (rootId != null && !rootId.isBlank()) ? rootId : n.path("caseId").asText("");
+                    }));
+
+            List<CompletedActivityDuration> activityDurations = new ArrayList<>();
+            for (JsonNode activeCase : activeCases) {
+                String cId = textOrNull(activeCase, "id");
+                if (cId == null) continue;
+
+                LocalDateTime caseStart = parseBonitaDateSafe(textOrNull(activeCase, "start"));
+                List<JsonNode> caseNodes = nodesByRootCase.getOrDefault(cId, List.of());
+
+                activityDurations.addAll(extractCaseActivityDurations(cId, caseStart, caseNodes));
+            }
+
+            log.info("BAM Bonita -> casos activos: {}, nodos archivados: {}, tareas humanas medidas: {}",
+                    activeCases.size(), allArchivedCompleted.size(), activityDurations.size());
 
             return new BonitaLiveSnapshot(
                     true,
@@ -110,7 +160,7 @@ public class BonitaMonitoringClient {
                     casesById,
                     tasksByCaseId,
                     waitingByCaseId,
-                    completedNodes
+                    activityDurations
             );
         } catch (Exception e) {
             log.warn("No se pudo consultar la API REST de Bonita para BAM: {}", e.getMessage());
@@ -120,6 +170,40 @@ public class BonitaMonitoringClient {
                 bonitaService.logout(bonitaHeaders);
             }
         }
+    }
+
+    private List<CompletedActivityDuration> extractCaseActivityDurations(
+            String caseId, LocalDateTime caseStart, List<JsonNode> completedNodes) {
+
+        List<JsonNode> sorted = new ArrayList<>(completedNodes);
+        sorted.sort(Comparator
+                .comparing((JsonNode n) -> parseBonitaDateSafe(textOrNull(n, "reached_state_date")),
+                        Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparingLong(n -> n.path("id").asLong(0L)));
+
+        LocalDateTime cursor = caseStart;
+        List<CompletedActivityDuration> results = new ArrayList<>();
+
+        for (JsonNode node : sorted) {
+            LocalDateTime end = parseBonitaDateSafe(textOrNull(node, "reached_state_date"));
+
+            double durationMin = 0.0;
+            if (cursor != null && end != null && !end.isBefore(cursor)) {
+                durationMin = Duration.between(cursor, end).toMillis() / 60000.0;
+            }
+
+            if (end != null) {
+                cursor = end;
+            }
+
+            String type = node.path("type").asText("");
+            if (type.contains("USER_TASK") || type.contains("HUMAN_TASK")) {
+                String nombre = node.path("displayName").asText(node.path("name").asText("Actividad"));
+                results.add(new CompletedActivityDuration(caseId, nombre, durationMin));
+            }
+        }
+
+        return results;
     }
 
     public LocalDateTime parseBonitaDate(String rawDate) {
@@ -170,8 +254,8 @@ public class BonitaMonitoringClient {
 
             Map<String, List<JsonNode>> nodesByCase = new HashMap<>();
             for (JsonNode node : completedNodes) {
-                String cId = textOrNull(node, "caseId");
-                if (cId == null) cId = textOrNull(node, "rootContainerId");
+                String cId = textOrNull(node, "rootContainerId");
+                if (cId == null) cId = textOrNull(node, "caseId");
                 if (cId != null) {
                     nodesByCase.computeIfAbsent(cId, k -> new ArrayList<>()).add(node);
                 }

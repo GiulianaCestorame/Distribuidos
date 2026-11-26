@@ -262,7 +262,10 @@ onMounted(cargarEmergencias)
 									<input v-model="seleccionadas" type="checkbox" :value="oferta.id" @change="confirmando = false" />
 									<span class="offer-body">
 										<span class="offer-title">{{ oferta.ongNombre }}</span>
-										<span class="offer-detail">{{ oferta.recursoOfrecido }}</span>
+										<span class="offer-detail">
+											{{ oferta.detalleRecursosConsorcio || oferta.recursoOfrecido }}
+										</span>
+										<span v-if="oferta.observaciones" class="offer-detail">{{ oferta.observaciones }}</span>
 										<span v-if="oferta.observaciones" class="offer-detail">{{ oferta.observaciones }}</span>
 										<span class="badges">
 											<span v-if="oferta.esConsorcio" class="badge apoyo">

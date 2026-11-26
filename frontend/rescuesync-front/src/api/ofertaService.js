@@ -40,9 +40,8 @@ export async function finalizarOferta(ofertaId) {
 	return response.data
 }
 
-export async function invitarConsorcio(ofertaId, { ongUsuario, ongNombre }) {
+export async function invitarConsorcio(ofertaId, { ongNombre }) {
 	const response = await api.post(`/ofertas/${ofertaId}/invitar`, {
-		ongUsuario,
 		ongNombre
 	})
 	return response.data

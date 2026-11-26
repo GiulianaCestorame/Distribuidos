@@ -47,9 +47,11 @@ const activityChartOptions = {
 }
 
 function formatearMinutos(minutos) {
-	if (minutos < 60) return `${minutos} min`
+	if (!minutos || minutos <= 0) return '0 seg'
+	if (minutos < 1) return `${Math.round(minutos * 60)} seg`
+	if (minutos < 60) return `${Number(minutos.toFixed(1))} min`
 	const horas = Math.floor(minutos / 60)
-	const resto = minutos % 60
+	const resto = Math.round(minutos % 60)
 	return `${horas}h ${resto}m`
 }
 
@@ -125,7 +127,7 @@ function formatearEstado(estado) {
 				<article class="pulse-item">
 					<span class="pulse-label">Tiempo medio actividad</span>
 					<strong class="pulse-value pulse-amber">
-						{{ store.bamData.resumen.tiempoMedioActividadActivaMinutos }} min
+						{{ formatearMinutos(store.bamData.resumen.tiempoMedioActividadActivaMinutos) }}
 					</strong>
 					<small>Promedio ejecución BAM</small>
 				</article>

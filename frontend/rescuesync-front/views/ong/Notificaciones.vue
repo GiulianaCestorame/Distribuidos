@@ -326,7 +326,7 @@
 					<p>{{ errorOfertas }}</p>
 				</div>
 
-				<div v-else-if="misOfertas.length === 0" class="empty-state">
+				<div v-else-if="ofertasVisibles.length === 0" class="empty-state">
 					<strong>Todavía no presentaste ofertas.</strong>
 					<p>
 						Cuando envíes propuestas para cubrir lotes de una emergencia,
@@ -336,7 +336,7 @@
 
 				<div v-else class="notification-list">
 					<article
-						v-for="oferta in misOfertas"
+						v-for="oferta in ofertasVisibles"
 						:key="oferta.id"
 						class="notification-item"
 						:class="{ 'offer-adjudicated-row': esAdjudicada(oferta) }"
@@ -421,8 +421,6 @@ import {
 	responderInvitacion,
 } from '@/api/ofertaService.js'
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8082/api";
-
 const miOng = ref('')
 
 const convocatorias = ref([])
@@ -461,6 +459,16 @@ const formRespuesta = reactive({
 	esConsumible: false,
 })
 
+const ofertasVisibles = computed(() =>
+	misOfertas.value.filter(
+		(oferta) =>
+			!(
+				oferta.emergenciaEstado === 'FINALIZADA' &&
+				(oferta.estado === 'RECHAZADA' || oferta.estado === 'REGISTRADA')
+			)
+	)
+)
+
 function esTitularOferta(oferta) {
 	return Boolean(oferta.ongUsuario && oferta.ongUsuario === usuarioActual.value)
 }
@@ -477,8 +485,10 @@ function esAdjudicada(oferta) {
 }
 
 function esNoSeleccionada(oferta) {
-	return oferta.estado === 'REGISTRADA'
-		&& ['ADJUDICADA', 'FINALIZADA'].includes(oferta.emergenciaEstado)
+	return (
+		oferta.estado === 'RECHAZADA' ||
+		(oferta.estado === 'REGISTRADA' && oferta.emergenciaEstado === 'ADJUDICADA')
+	)
 }
 
 function tituloNotificacionOferta(oferta) {
@@ -533,27 +543,6 @@ function extraerMensajeError(err, fallback) {
 		return err.response.data.message
 	}
 	return err?.message || fallback
-}
-
-async function cargarMiOng() {
-	const token = localStorage.getItem('auth_token')
-	if (!token) return
-
-	try {
-		const res = await fetch(`${API_BASE_URL}/ongs/mi-ong`, {
-			headers: {
-				Authorization: `Bearer ${token}`,
-			},
-		})
-		if (res.ok) {
-			const nombre = (await res.text()).trim()
-			if (nombre) {
-				miOng.value = nombre
-			}
-		}
-	} catch (err) {
-		console.warn('No se pudo obtener la ONG vinculada al usuario:', err)
-	}
 }
 
 async function cargarConvocatorias() {
