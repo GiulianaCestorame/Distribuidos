@@ -207,77 +207,40 @@ public class OfertaService {
                             .oferta(oferta)
                             .ongNombre(oferta.getOngNombre())
                             .recursoOfrecido(oferta.getRecursoOfrecido())
-                            .cantidadOfrecida(oferta.getCantidadOfrecida())
+                            .cantidadOfrecida(oferta.getCantidadTitular())
                             .observaciones(oferta.getObservaciones())
                             .fechaModificacion(LocalDateTime.now())
                             .build()
             );
 
-            int cantidadAnterior = oferta.getCantidadOfrecida();
+            int cantidadAnterior = oferta.getCantidadTitular();
             int cantidadNueva = dto.cantidadOfrecida();
 
-            int cantidadCubiertaActual = lote.getCantidadCubierta() != null
-                    ? lote.getCantidadCubierta()
-                    : 0;
-
-            lote.setCantidadCubierta(
-                    Math.max(
-                            0,
-                            cantidadCubiertaActual
-                                    - cantidadAnterior
-                                    + cantidadNueva
-                    )
-            );
-
+            int cantidadCubiertaActual = lote.getCantidadCubierta() != null ? lote.getCantidadCubierta() : 0;
+            lote.setCantidadCubierta(Math.max(0, cantidadCubiertaActual - cantidadAnterior + cantidadNueva));
             loteRepository.save(lote);
 
             oferta.setRecursoOfrecido(dto.recursoOfrecido().trim());
             oferta.setCantidadOfrecida(cantidadNueva);
-            oferta.setObservaciones(
-                    dto.observaciones() != null
-                            ? dto.observaciones().trim()
-                            : ""
-            );
+            oferta.setObservaciones(dto.observaciones() != null ? dto.observaciones().trim() : "");
+            if (dto.recursoNacionalId() != null) oferta.setRecursoNacionalId(dto.recursoNacionalId());
+            if (dto.esConsumible() != null) oferta.setEsConsumible(dto.esConsumible());
 
-            if (dto.recursoNacionalId() != null) {
-                oferta.setRecursoNacionalId(dto.recursoNacionalId());
-            }
-            if (dto.esConsumible() != null) {
-                oferta.setEsConsumible(dto.esConsumible());
-            }
-
-            Oferta actualizada = ofertaRepository.save(oferta);
-            return emergenciaService.mapearOfertaADto(actualizada);
+            return emergenciaService.mapearOfertaADto(ofertaRepository.save(oferta));
         } else {
             OfertaParticipante participante = buscarParticipanteAceptado(oferta, ongUsuario);
 
-            int cantidadAnterior = participante.getCantidadOfrecida() != null
-                    ? participante.getCantidadOfrecida()
-                    : 0;
+            int cantidadAnterior = participante.getCantidadOfrecida() != null ? participante.getCantidadOfrecida() : 0;
             int cantidadNueva = dto.cantidadOfrecida();
 
-            int cantidadCubiertaActual = lote.getCantidadCubierta() != null
-                    ? lote.getCantidadCubierta()
-                    : 0;
-
-            lote.setCantidadCubierta(
-                    Math.max(0, cantidadCubiertaActual - cantidadAnterior + cantidadNueva)
-            );
+            int cantidadCubiertaActual = lote.getCantidadCubierta() != null ? lote.getCantidadCubierta() : 0;
+            lote.setCantidadCubierta(Math.max(0, cantidadCubiertaActual - cantidadAnterior + cantidadNueva));
             loteRepository.save(lote);
-
-            // Recalcular también el total consolidado de la oferta del consorcio
-            int ofertaTotalActual = oferta.getCantidadOfrecida() != null ? oferta.getCantidadOfrecida() : 0;
-            oferta.setCantidadOfrecida(Math.max(1, ofertaTotalActual - cantidadAnterior + cantidadNueva));
-            ofertaRepository.save(oferta);
 
             participante.setRecursoOfrecido(dto.recursoOfrecido().trim());
             participante.setCantidadOfrecida(cantidadNueva);
-            if (dto.recursoNacionalId() != null) {
-                participante.setRecursoNacionalId(dto.recursoNacionalId());
-            }
-            if (dto.esConsumible() != null) {
-                participante.setEsConsumible(dto.esConsumible());
-            }
+            if (dto.recursoNacionalId() != null) participante.setRecursoNacionalId(dto.recursoNacionalId());
+            if (dto.esConsumible() != null) participante.setEsConsumible(dto.esConsumible());
 
             OfertaParticipante actualizado = ofertaParticipanteRepository.save(participante);
             return emergenciaService.mapearOfertaADto(actualizado.getOferta());
@@ -400,27 +363,20 @@ public class OfertaService {
                     continue;
                 }
 
-                if (o.getRecursoNacionalId() != null) {
-                    int cantTitular = (o.getCantidadOfrecida() != null) ? o.getCantidadOfrecida() : 0;
-                    if (o.getParticipantes() != null) {
-                        int aporteSocios = o.getParticipantes().stream()
-                                .filter(p -> p.getEstado() == EstadoParticipacion.ACEPTADA && p.getCantidadOfrecida() != null)
-                                .mapToInt(OfertaParticipante::getCantidadOfrecida)
-                                .sum();
-                        cantTitular = Math.max(0, cantTitular - aporteSocios);
-                    }
-                    if (cantTitular > 0) {
-                        lista.add(new RecursoLiberarDto(
-                                o.getRecursoNacionalId(),
-                                cantTitular,
-                                Boolean.TRUE.equals(o.getEsConsumible())
-                        ));
-                    }
+                if (o.getRecursoNacionalId() != null && o.getCantidadTitular() > 0) {
+                    lista.add(new RecursoLiberarDto(
+                            o.getRecursoNacionalId(),
+                            o.getCantidadTitular(),
+                            Boolean.TRUE.equals(o.getEsConsumible())
+                    ));
                 }
 
                 if (o.getParticipantes() != null) {
                     for (OfertaParticipante p : o.getParticipantes()) {
-                        if (p.getEstado() == EstadoParticipacion.ACEPTADA && p.getRecursoNacionalId() != null) {
+                        if (p.getEstado() == EstadoParticipacion.ACEPTADA
+                                && p.getRecursoNacionalId() != null
+                                && p.getCantidadOfrecida() != null
+                                && p.getCantidadOfrecida() > 0) {
                             lista.add(new RecursoLiberarDto(
                                     p.getRecursoNacionalId(),
                                     p.getCantidadOfrecida(),
@@ -535,16 +491,9 @@ public class OfertaService {
         participante.setRecursoNacionalId(dto.recursoNacionalId());
         participante.setEsConsumible(Boolean.TRUE.equals(dto.esConsumible()));
 
-        oferta.setCantidadOfrecida(oferta.getCantidadOfrecida() + dto.cantidadOfrecida());
-
         int cantidadCubiertaActual = lote.getCantidadCubierta() != null ? lote.getCantidadCubierta() : 0;
         lote.setCantidadCubierta(cantidadCubiertaActual + dto.cantidadOfrecida());
         loteRepository.save(lote);
-
-        ofertaRepository.save(oferta);
-
-        log.info("ONG {} aceptó la invitación a la oferta {}. Recurso: {}, Cantidad: {}",
-                username, oferta.getId(), dto.recursoOfrecido(), dto.cantidadOfrecida());
 
         return emergenciaService.mapearParticipanteADto(ofertaParticipanteRepository.save(participante));
     }

@@ -42,4 +42,6 @@ public class OfertaResponseDto {
     private Long emergenciaId;
     private String zonaAfectada;
     private EstadoEmergencia emergenciaEstado;
+    private Integer cantidadTitular;
+    private String detalleRecursosConsorcio;
 }

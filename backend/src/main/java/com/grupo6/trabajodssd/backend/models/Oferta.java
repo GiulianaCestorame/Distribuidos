@@ -105,4 +105,20 @@ public class Oferta {
         return participantes != null && participantes.stream()
                 .anyMatch(p -> p.getEstado() == EstadoParticipacion.ACEPTADA);
     }
+
+    public int getCantidadTitular() {
+        return this.cantidadOfrecida != null ? this.cantidadOfrecida : 0;
+    }
+
+    public int getCantidadParticipantesAceptados() {
+        if (this.participantes == null) return 0;
+        return this.participantes.stream()
+                .filter(p -> p.getEstado() == EstadoParticipacion.ACEPTADA && p.getCantidadOfrecida() != null)
+                .mapToInt(OfertaParticipante::getCantidadOfrecida)
+                .sum();
+    }
+
+    public int getCantidadTotalConsorcio() {
+        return getCantidadTitular() + getCantidadParticipantesAceptados();
+    }
 }

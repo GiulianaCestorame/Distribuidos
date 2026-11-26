@@ -98,18 +98,47 @@ public class EmergenciaService {
                                     ongOpt.get(),
                                     lote.getId(),
                                     lote.getCategoria(),
-                                    oferta.getCantidadOfrecida(),
+                                    oferta.getCantidadTitular(),
                                     validacionOngService
                             );
-                            oferta.setNivelCompetencia(eval.nivelCompetencia());
-                            oferta.setNivelRiesgo(eval.nivelRiesgo());
-                            oferta.setHabilitada(eval.habilitada());
-                            oferta.setObservacionesValidacion(eval.observaciones());
+
+                            boolean habilitadaTotal = eval.habilitada();
+                            int competenciaMax = eval.nivelCompetencia();
+                            String riesgoMax = eval.nivelRiesgo();
+                            List<String> obsList = new ArrayList<>();
+                            obsList.add(eval.observaciones());
+
+                            if (oferta.getParticipantes() != null) {
+                                for (OfertaParticipante p : oferta.getParticipantes()) {
+                                    if (p.getEstado() != EstadoParticipacion.ACEPTADA) continue;
+                                    var socioOpt = ongNacionalRepository.findByUsernameResponsable(p.getOngUsuario());
+                                    if (socioOpt.isPresent()) {
+                                        var evalSocio = inventarioNacionalService.validarOngEnSistemaNacional(
+                                                socioOpt.get(),
+                                                lote.getId(),
+                                                lote.getCategoria(),
+                                                p.getCantidadOfrecida(),
+                                                validacionOngService
+                                        );
+                                        if (!evalSocio.habilitada()) {
+                                            habilitadaTotal = false;
+                                            riesgoMax = "CRITICO";
+                                        }
+                                        competenciaMax = Math.max(competenciaMax, evalSocio.nivelCompetencia());
+                                        obsList.add(p.getOngNombre() + ": " + evalSocio.observaciones());
+                                    }
+                                }
+                            }
+
+                            oferta.setNivelCompetencia(competenciaMax);
+                            oferta.setNivelRiesgo(riesgoMax);
+                            oferta.setHabilitada(habilitadaTotal);
+                            oferta.setObservacionesValidacion(String.join(" | ", obsList));
                             ofertaRepository.save(oferta);
                         }
 
                         if (Boolean.TRUE.equals(oferta.getHabilitada())) {
-                            cubiertaValida += oferta.getCantidadOfrecida() != null ? oferta.getCantidadOfrecida() : 0;
+                            cubiertaValida += oferta.getCantidadTotalConsorcio();
                         }
                     }
                 }
@@ -301,7 +330,7 @@ public class EmergenciaService {
                 oferta.getOngUsuario(),
                 oferta.getOngNombre(),
                 oferta.getRecursoOfrecido(),
-                oferta.getCantidadOfrecida(),
+                oferta.getCantidadTotalConsorcio(),
                 p.getOngUsuario(),
                 p.getOngNombre(),
                 p.getRecursoOfrecido(),
@@ -315,15 +344,22 @@ public class EmergenciaService {
 
     public OfertaResponseDto mapearOfertaADto(Oferta oferta) {
         String ongNombre = oferta.getOngNombre();
+        String detalleConsorcio = null;
+
         if (oferta.esConsorcio()) {
             List<String> nombres = new ArrayList<>();
+            List<String> detalles = new ArrayList<>();
             nombres.add(oferta.getOngNombre());
+            detalles.add(oferta.getOngNombre() + ": " + oferta.getRecursoOfrecido() + " (" + oferta.getCantidadTitular() + ")");
+
             for (OfertaParticipante p : oferta.getParticipantes()) {
                 if (p.getEstado() == EstadoParticipacion.ACEPTADA) {
                     nombres.add(p.getOngNombre());
+                    detalles.add(p.getOngNombre() + ": " + p.getRecursoOfrecido() + " (" + p.getCantidadOfrecida() + ")");
                 }
             }
             ongNombre = String.join(" + ", nombres) + " (Consorcio)";
+            detalleConsorcio = String.join(" + ", detalles);
         }
 
         List<OfertaParticipanteResponseDto> participantesDto = oferta.getParticipantes() != null
@@ -352,7 +388,9 @@ public class EmergenciaService {
                 .ongUsuario(oferta.getOngUsuario())
                 .ongNombre(ongNombre)
                 .recursoOfrecido(oferta.getRecursoOfrecido())
-                .cantidadOfrecida(oferta.getCantidadOfrecida())
+                .cantidadOfrecida(oferta.getCantidadTotalConsorcio())
+                .cantidadTitular(oferta.getCantidadTitular())
+                .detalleRecursosConsorcio(detalleConsorcio)
                 .observaciones(oferta.getObservaciones())
                 .fechaCreacion(oferta.getFechaCreacion())
                 .estado(oferta.getEstado())
@@ -400,33 +438,25 @@ public class EmergenciaService {
                             lote.getNombre(),
                             o.getOngNombre(),
                             o.getRecursoOfrecido(),
-                            o.getCantidadOfrecida(),
+                            o.getCantidadTotalConsorcio(),
                             estaFinalizada ? "FINALIZADA" : "EN_CURSO",
                             o.getFechaFinalizacion()
                     ));
 
-                    if (o.getRecursoNacionalId() != null) {
-                        int cantTitular = (o.getCantidadOfrecida() != null) ? o.getCantidadOfrecida() : 0;
-                        if (o.getParticipantes() != null) {
-                            int aporteSocios = o.getParticipantes().stream()
-                                    .filter(p -> p.getEstado() == EstadoParticipacion.ACEPTADA
-                                            && p.getCantidadOfrecida() != null)
-                                    .mapToInt(OfertaParticipante::getCantidadOfrecida)
-                                    .sum();
-                            cantTitular = Math.max(0, cantTitular - aporteSocios);
-                        }
-                        if (cantTitular > 0) {
-                            aLiberar.add(new RecursoLiberarDto(
-                                    o.getRecursoNacionalId(),
-                                    cantTitular,
-                                    Boolean.TRUE.equals(o.getEsConsumible())
-                            ));
-                        }
+                    if (o.getRecursoNacionalId() != null && o.getCantidadTitular() > 0) {
+                        aLiberar.add(new RecursoLiberarDto(
+                                o.getRecursoNacionalId(),
+                                o.getCantidadTitular(),
+                                Boolean.TRUE.equals(o.getEsConsumible())
+                        ));
                     }
 
                     if (o.getParticipantes() != null) {
                         for (OfertaParticipante p : o.getParticipantes()) {
-                            if (p.getEstado() == EstadoParticipacion.ACEPTADA && p.getRecursoNacionalId() != null) {
+                            if (p.getEstado() == EstadoParticipacion.ACEPTADA
+                                    && p.getRecursoNacionalId() != null
+                                    && p.getCantidadOfrecida() != null
+                                    && p.getCantidadOfrecida() > 0) {
                                 aLiberar.add(new RecursoLiberarDto(
                                         p.getRecursoNacionalId(),
                                         p.getCantidadOfrecida(),
@@ -686,17 +716,8 @@ public class EmergenciaService {
                 throw new IllegalStateException("La oferta #" + oferta.getId() + " no está habilitada por el Sistema Nacional.");
             }
 
-            int cantidadTitular = oferta.getCantidadOfrecida() != null ? oferta.getCantidadOfrecida() : 0;
-            if (oferta.getParticipantes() != null) {
-                int aporteSocios = oferta.getParticipantes().stream()
-                        .filter(p -> p.getEstado() == EstadoParticipacion.ACEPTADA && p.getCantidadOfrecida() != null)
-                        .mapToInt(OfertaParticipante::getCantidadOfrecida)
-                        .sum();
-                cantidadTitular = Math.max(0, cantidadTitular - aporteSocios);
-            }
-
-            if (oferta.getRecursoNacionalId() != null && cantidadTitular > 0) {
-                itemsABloquear.add(new ItemBloqueo(oferta.getRecursoNacionalId(), cantidadTitular));
+            if (oferta.getRecursoNacionalId() != null && oferta.getCantidadTitular() > 0) {
+                itemsABloquear.add(new ItemBloqueo(oferta.getRecursoNacionalId(), oferta.getCantidadTitular()));
             }
 
             if (oferta.getParticipantes() != null) {
@@ -729,7 +750,7 @@ public class EmergenciaService {
                 for (Lote lote : emergencia.getLotes()) {
                     int cubiertoAdjudicado = ofertaRepository.findByLoteId(lote.getId()).stream()
                             .filter(o -> o.getEstado() == OfertaEstado.ADJUDICADA)
-                            .mapToInt(o -> o.getCantidadOfrecida() != null ? o.getCantidadOfrecida() : 0)
+                            .mapToInt(Oferta::getCantidadTotalConsorcio)
                             .sum();
                     lote.setCantidadCubierta(cubiertoAdjudicado);
                     loteRepository.save(lote);

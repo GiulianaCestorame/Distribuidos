@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.grupo6.trabajodssd.backend.models.Emergencia;
 import com.grupo6.trabajodssd.backend.models.Lote;
 import com.grupo6.trabajodssd.backend.models.Oferta;
+import com.grupo6.trabajodssd.backend.models.OfertaParticipante;
 import com.grupo6.trabajodssd.backend.models.enums.EstadoEmergencia;
+import com.grupo6.trabajodssd.backend.models.enums.EstadoParticipacion;
 import com.grupo6.trabajodssd.backend.monitoring.client.BonitaMonitoringClient;
 import com.grupo6.trabajodssd.backend.monitoring.client.BonitaMonitoringClient.ArchivedCaseSummary;
 import com.grupo6.trabajodssd.backend.monitoring.client.BonitaMonitoringClient.BonitaHistoricalSnapshot;
@@ -27,7 +29,6 @@ import java.text.Normalizer;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
@@ -138,9 +139,21 @@ public class MonitoringService {
                             }
                             ofertasAn.add(new OfertaAnalitica(
                                     normalizarNombreOng(of.getOngNombre(), null),
-                                    of.getCantidadOfrecida() != null ? of.getCantidadOfrecida().longValue() : 0L,
+                                    (long) of.getCantidadTitular(),
                                     minResp
                             ));
+
+                            if (of.getParticipantes() != null) {
+                                for (OfertaParticipante p : of.getParticipantes()) {
+                                    if (p.getEstado() == EstadoParticipacion.ACEPTADA) {
+                                        ofertasAn.add(new OfertaAnalitica(
+                                                normalizarNombreOng(p.getOngNombre(), null),
+                                                p.getCantidadOfrecida() != null ? p.getCantidadOfrecida().longValue() : 0L,
+                                                minResp
+                                        ));
+                                    }
+                                }
+                            }
                         }
                     }
                 }
