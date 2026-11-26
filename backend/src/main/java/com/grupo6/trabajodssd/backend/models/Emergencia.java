@@ -46,6 +46,9 @@ public class Emergencia {
     @Column(name = "fecha_cierre")
     private LocalDateTime fechaCierre;
 
+    @Column(name = "fecha_adjudicacion") 
+    private LocalDateTime fechaAdjudicacion;
+
     @OneToMany(mappedBy = "emergencia", cascade = CascadeType.ALL, orphanRemoval = true)
     @JsonManagedReference
     private List<Lote> lotes = new ArrayList<>();

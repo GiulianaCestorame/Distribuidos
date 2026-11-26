@@ -94,14 +94,19 @@ const kpi6ChartData = computed(() => {
 			{
 				label: 'Tiempo real (hs)',
 				data: puntos.map((p) => p.tiempoRealHoras),
+				borderColor: '#173b32',
 				backgroundColor: '#173b32',
-				borderRadius: 3
+				tension: 0.25,
+				pointRadius: 4
 			},
 			{
 				label: 'SLA máximo adjudicación (hs)',
 				data: puntos.map((p) => p.slaObjetivoHoras),
-				backgroundColor: '#b8c4c0',
-				borderRadius: 3
+				borderColor: '#aa6252',
+				backgroundColor: '#aa6252',
+				borderDash: [5, 5],
+				tension: 0,
+				pointRadius: 3
 			}
 		]
 	}

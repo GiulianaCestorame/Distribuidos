@@ -737,6 +737,7 @@ public class EmergenciaService {
             }
 
             emergencia.setEstado(EstadoEmergencia.ADJUDICADA);
+            emergencia.setFechaAdjudicacion(LocalDateTime.now());
             emergenciaRepository.save(emergencia);
 
             if (emergencia.getCaseId() != null && !emergencia.getCaseId().isBlank()) {

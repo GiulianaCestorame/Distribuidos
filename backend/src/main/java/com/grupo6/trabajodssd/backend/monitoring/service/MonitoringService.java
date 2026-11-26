@@ -99,10 +99,14 @@ public class MonitoringService {
                     ? archived.startDate()
                     : em.getFechaCreacion();
 
+            LocalDateTime fechaAdj = (procAnalytics != null && procAnalytics.adjudicationDate() != null)
+                    ? procAnalytics.adjudicationDate()
+                    : em.getFechaAdjudicacion();
+
             Double horasAdjudicacion = null;
-            if (inicio != null && procAnalytics != null && procAnalytics.adjudicationDate() != null) {
+            if (inicio != null && fechaAdj != null) {
                 horasAdjudicacion = redondear(Math.max(0.1,
-                        Duration.between(inicio, procAnalytics.adjudicationDate()).toMinutes() / 60.0));
+                        Duration.between(inicio, fechaAdj).toMinutes() / 60.0));
             }
 
             Double horasResolucion = null;
@@ -551,10 +555,15 @@ public class MonitoringService {
 
         List<ActivityMetricBamDto> metricasActividades = calcularPromediosActividadesActivas(bonita, activeCaseIds);
 
-        double tiempoMedioGlobal = metricasActividades.isEmpty()
+        long totalInstanciasCompletadas = metricasActividades.stream()
+                .mapToLong(ActivityMetricBamDto::instanciasCompletadas)
+                .sum();
+
+        double tiempoMedioGlobal = totalInstanciasCompletadas == 0
                 ? 0.0
-                : redondear(metricasActividades.stream()
-                        .mapToDouble(ActivityMetricBamDto::tiempoPromedioMinutos)
+                : redondear(bonita.completedActivityDurations().stream()
+                        .filter(d -> activeCaseIds.contains(d.caseId()))
+                        .mapToDouble(BonitaMonitoringClient.CompletedActivityDuration::durationMinutes)
                         .average()
                         .orElse(0.0));
 
@@ -580,28 +589,18 @@ public class MonitoringService {
 
     private List<ActivityMetricBamDto> calcularPromediosActividadesActivas(
             BonitaLiveSnapshot bonita, Set<String> activeCaseIds) {
-        if (!bonita.connected() || bonita.completedFlowNodes().isEmpty()) {
+        if (!bonita.connected() || activeCaseIds.isEmpty() || bonita.completedActivityDurations().isEmpty()) {
             return List.of();
         }
 
-        // Priorizamos nodos pertenecientes a casos activos; si aún no tienen tareas cerradas, usamos todos los recientes
-        List<JsonNode> relevantes = bonita.completedFlowNodes().stream()
-                .filter(n -> activeCaseIds.contains(n.path("caseId").asText("")))
-                .toList();
-
-        if (relevantes.isEmpty()) {
-            relevantes = bonita.completedFlowNodes();
-        }
-
         Map<String, List<Double>> duracionesPorActividad = new LinkedHashMap<>();
-        for (JsonNode node : relevantes) {
-            String type = node.path("type").asText("");
-            if (!type.contains("USER_TASK") && !type.contains("HUMAN_TASK") && !type.isEmpty()) {
+        for (var item : bonita.completedActivityDurations()) {
+            if (!activeCaseIds.contains(item.caseId())) {
                 continue;
             }
-            String nombre = node.path("displayName").asText(node.path("name").asText("Actividad"));
-            double duracionMin = bonitaClient.calculateNodeDurationMinutes(node);
-            duracionesPorActividad.computeIfAbsent(nombre, k -> new ArrayList<>()).add(duracionMin);
+            duracionesPorActividad
+                    .computeIfAbsent(item.activityName(), k -> new ArrayList<>())
+                    .add(item.durationMinutes());
         }
 
         return duracionesPorActividad.entrySet().stream()
