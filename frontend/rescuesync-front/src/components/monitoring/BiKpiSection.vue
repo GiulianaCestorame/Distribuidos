@@ -5,22 +5,16 @@ import { useMonitoringStore } from '@/stores/monitoringStore.js'
 
 const store = useMonitoringStore()
 
-// KPI 1: Barras agrupadas (Tiempo medio vs SLA objetivo por gravedad)
+// KPI 1: Barras verticales (Cantidad de emergencias finalizadas por gravedad)
 const kpi1ChartData = computed(() => {
 	const items = store.biData?.kpi1ResolucionPorGravedad || []
 	return {
-		labels: items.map((i) => `${i.gravedad} (${i.tasaCumplimientoPct}% en término)`),
+		labels: items.map((i) => i.gravedad),
 		datasets: [
 			{
-				label: 'Tiempo medio real (hs)',
-				data: items.map((i) => i.tiempoMedioHoras),
-				backgroundColor: '#173b32',
-				borderRadius: 3
-			},
-			{
-				label: 'SLA objetivo (hs)',
-				data: items.map((i) => i.slaObjetivoHoras),
-				backgroundColor: '#dfa04a',
+				label: 'Emergencias finalizadas',
+				data: items.map((i) => i.totalCerradas),
+				backgroundColor: ['#aa6252', '#dfa04a', '#4b8564'],
 				borderRadius: 3
 			}
 		]
@@ -93,20 +87,26 @@ const kpi5ChartData = computed(() => {
 
 // KPI 6: Línea de tendencia (Tiempo medio alerta -> adjudicación)
 const kpi6ChartData = computed(() => {
-	const serie = store.biData?.kpi6TiempoAlertaAdjudicacion?.serieTemporal || []
+	const puntos = store.biData?.kpi6TiempoAlertaAdjudicacion?.serieTemporal ?? []
 	return {
-		labels: serie.map((p) => p.periodo),
+		labels: puntos.map((p) => p.casoLabel),
 		datasets: [
 			{
-				label: 'Horas hasta adjudicación',
-				data: serie.map((p) => p.tiempoMedioHoras),
+				label: 'Tiempo real (hs)',
+				data: puntos.map((p) => p.tiempoRealHoras),
 				borderColor: '#173b32',
-				backgroundColor: 'rgba(23, 59, 50, 0.12)',
-				pointBackgroundColor: '#dfa04a',
-				pointBorderColor: '#173b32',
-				pointRadius: 5,
-				tension: 0.28,
-				fill: true
+				backgroundColor: '#173b32',
+				tension: 0.25,
+				pointRadius: 4
+			},
+			{
+				label: 'SLA máximo adjudicación (hs)',
+				data: puntos.map((p) => p.slaObjetivoHoras),
+				borderColor: '#aa6252',
+				backgroundColor: '#aa6252',
+				borderDash: [5, 5],
+				tension: 0,
+				pointRadius: 3
 			}
 		]
 	}
@@ -124,6 +124,18 @@ const baseCartesianOptions = {
 	scales: {
 		x: { grid: { display: false }, ticks: { color: '#52615a', font: { size: 11 } } },
 		y: { beginAtZero: true, grid: { color: '#eef1ee' }, ticks: { color: '#6d7b73', font: { size: 11 } } }
+	}
+}
+
+const kpi1ChartOptions = {
+	...baseCartesianOptions,
+	plugins: { legend: { display: false } },
+	scales: {
+		...baseCartesianOptions.scales,
+		y: {
+			...baseCartesianOptions.scales.y,
+			ticks: { color: '#6d7b73', font: { size: 11 }, precision: 0 }
+		}
 	}
 }
 
@@ -159,8 +171,8 @@ const circularOptions = {
 		<article class="kpi-card">
 			<header class="kpi-header">
 				<div>
-					<span class="kpi-tag">KPI 01 · Cumplimiento SLA</span>
-					<h3>Resolución en Término por Gravedad</h3>
+					<span class="kpi-tag">KPI 01 · Emergencias Finalizadas</span>
+					<h3>Emergencias Finalizadas por Gravedad</h3>
 				</div>
 			</header>
 
@@ -171,13 +183,13 @@ const circularOptions = {
 					class="mini-pill"
 				>
 					<span>{{ item.gravedad }}</span>
-					<strong>{{ item.tasaCumplimientoPct }}%</strong>
-					<small>{{ item.enTermino }}/{{ item.totalCerradas }} en término</small>
+					<strong>{{ item.totalCerradas }}</strong>
+					<small>{{ item.totalCerradas === 1 ? 'finalizada' : 'finalizadas' }}</small>
 				</div>
 			</div>
 
 			<div class="chart-wrapper">
-				<BaseChart :data="kpi1ChartData" :options="baseCartesianOptions" type="bar"/>
+				<BaseChart :data="kpi1ChartData" :options="kpi1ChartOptions" type="bar"/>
 			</div>
 		</article>
 

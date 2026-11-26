@@ -1,7 +1,11 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { getEmergencias, getOfertasValidadas } from '@/api/emergenciaService.js'
+import {
+	getEmergencias,
+	getOfertasValidadas,
+	getTodasLasOfertas
+} from '@/api/emergenciaService.js'
 
 const router = useRouter()
 
@@ -39,6 +43,7 @@ const actions = [
 
 const emergencias = ref([])
 const ofertasValidadas = ref([])
+const todasLasOfertas = ref([])
 const cargando = ref(true)
 const errorCarga = ref(false)
 
@@ -56,23 +61,38 @@ const cantidadParaAdjudicar = computed(() =>
 
 const cantidadOfertasValidadas = computed(() => ofertasValidadas.value.length)
 
+const todasLasOfertasValidadas = computed(() =>
+	todasLasOfertas.value.length > 0 &&
+	todasLasOfertas.value.length === ofertasValidadas.value.length
+)
+
 const cargarDatos = async () => {
 	cargando.value = true
 	errorCarga.value = false
 
 	try {
-		const [dataEmergencias, dataOfertas] = await Promise.all([
+		const [
+			dataEmergencias,
+			dataOfertasValidadas,
+			dataTodasLasOfertas
+		] = await Promise.all([
 			getEmergencias(),
-			getOfertasValidadas().catch(() => []),
+			getOfertasValidadas(),
+			getTodasLasOfertas()
 		])
 
 		emergencias.value = Array.isArray(dataEmergencias)
 			? dataEmergencias
 			: (dataEmergencias?.content || [])
 
-		ofertasValidadas.value = Array.isArray(dataOfertas)
-			? dataOfertas
-			: (dataOfertas?.content || [])
+		ofertasValidadas.value = Array.isArray(dataOfertasValidadas)
+			? dataOfertasValidadas
+			: (dataOfertasValidadas?.content || [])
+
+		todasLasOfertas.value = Array.isArray(dataTodasLasOfertas)
+			? dataTodasLasOfertas
+			: (dataTodasLasOfertas?.content || [])
+
 	} catch (error) {
 		console.error('Error al cargar datos del panel municipal:', error)
 		errorCarga.value = true
@@ -146,10 +166,21 @@ onMounted(cargarDatos)
 						{{ cantidadActivas }}
 						{{ cantidadActivas === 1 ? 'emergencia en curso' : 'emergencias en curso' }}
 					</strong>
-					<p>
+
+					<p v-if="todasLasOfertasValidadas">
 						Hay {{ cantidadOfertasValidadas }}
 						{{ cantidadOfertasValidadas === 1 ? 'oferta validada disponible' : 'ofertas validadas disponibles' }}
 						para revisión.
+					</p>
+
+					<p v-else-if="cantidadOfertasValidadas > 0">
+						Hay {{ cantidadOfertasValidadas }}
+						{{ cantidadOfertasValidadas === 1 ? 'oferta validada disponible' : 'ofertas validadas disponibles' }}
+						para revisión, pero todavía hay ofertas pendientes de validación.
+					</p>
+
+					<p v-else>
+						No hay ofertas validadas disponibles para revisión.
 					</p>
 				</div>
 

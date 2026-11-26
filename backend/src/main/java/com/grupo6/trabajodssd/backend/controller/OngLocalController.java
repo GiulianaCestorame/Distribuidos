@@ -17,17 +17,27 @@ public class OngLocalController {
     private final JwtUtil jwtUtil;
 
     @GetMapping("/mi-ong")
-    public ResponseEntity<String> obtenerMiOng(@RequestHeader("Authorization") String authHeader) {
+    public ResponseEntity<String> obtenerMiOng(
+            @RequestHeader(value = "Authorization", required = false)
+            String authHeader) {
+
         try {
-            String token = authHeader.replace("Bearer ", "");
+            if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body("Token no proporcionado");
+            }
+
+            String token = authHeader.substring(7);
             String username = jwtUtil.extractUsername(token);
 
             return ongNacionalRepository.findByUsernameResponsable(username)
                     .map(ong -> ResponseEntity.ok(ong.getNombre()))
                     .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
                             .body("Sin ONG asignada"));
+
         } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Token inválido");
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body("Token inválido");
         }
     }
 }

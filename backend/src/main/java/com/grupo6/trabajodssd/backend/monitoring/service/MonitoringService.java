@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.grupo6.trabajodssd.backend.models.Emergencia;
 import com.grupo6.trabajodssd.backend.models.Lote;
 import com.grupo6.trabajodssd.backend.models.Oferta;
+import com.grupo6.trabajodssd.backend.models.OfertaParticipante;
 import com.grupo6.trabajodssd.backend.models.enums.EstadoEmergencia;
+import com.grupo6.trabajodssd.backend.models.enums.EstadoParticipacion;
 import com.grupo6.trabajodssd.backend.monitoring.client.BonitaMonitoringClient;
 import com.grupo6.trabajodssd.backend.monitoring.client.BonitaMonitoringClient.ArchivedCaseSummary;
 import com.grupo6.trabajodssd.backend.monitoring.client.BonitaMonitoringClient.BonitaHistoricalSnapshot;
@@ -27,7 +29,6 @@ import java.text.Normalizer;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
@@ -99,10 +100,14 @@ public class MonitoringService {
                     ? archived.startDate()
                     : em.getFechaCreacion();
 
+            LocalDateTime fechaAdj = (procAnalytics != null && procAnalytics.adjudicationDate() != null)
+                    ? procAnalytics.adjudicationDate()
+                    : em.getFechaAdjudicacion();
+
             Double horasAdjudicacion = null;
-            if (inicio != null && procAnalytics != null && procAnalytics.adjudicationDate() != null) {
+            if (inicio != null && fechaAdj != null) {
                 horasAdjudicacion = redondear(Math.max(0.1,
-                        Duration.between(inicio, procAnalytics.adjudicationDate()).toMinutes() / 60.0));
+                        Duration.between(inicio, fechaAdj).toMinutes() / 60.0));
             }
 
             Double horasResolucion = null;
@@ -134,9 +139,21 @@ public class MonitoringService {
                             }
                             ofertasAn.add(new OfertaAnalitica(
                                     normalizarNombreOng(of.getOngNombre(), null),
-                                    of.getCantidadOfrecida() != null ? of.getCantidadOfrecida().longValue() : 0L,
+                                    (long) of.getCantidadTitular(),
                                     minResp
                             ));
+
+                            if (of.getParticipantes() != null) {
+                                for (OfertaParticipante p : of.getParticipantes()) {
+                                    if (p.getEstado() == EstadoParticipacion.ACEPTADA) {
+                                        ofertasAn.add(new OfertaAnalitica(
+                                                normalizarNombreOng(p.getOngNombre(), null),
+                                                p.getCantidadOfrecida() != null ? p.getCantidadOfrecida().longValue() : 0L,
+                                                minResp
+                                        ));
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -167,7 +184,7 @@ public class MonitoringService {
             ));
         }
 
-        boolean hayCerradasReales = lista.stream().anyMatch(EmergenciaAnalitica::estaCerradaOAdjudicada);
+        boolean hayCerradasReales = lista.stream().anyMatch(EmergenciaAnalitica::estaFinalizadaOAdjudicada);
         if (properties.isMockMissingStages() && !hayCerradasReales) {
             lista.addAll(mockFallbackProvider.generarCasosHistoricosSimulados());
         }
@@ -211,7 +228,7 @@ public class MonitoringService {
             };
 
             List<EmergenciaAnalitica> cerradas = dataset.stream()
-                    .filter(e -> e.nivelGravedad().equals(niv) && e.estaCerradaOAdjudicada())
+                    .filter(e -> e.nivelGravedad().equals(niv) && e.estaFinalizada())
                     .toList();
 
             int total = cerradas.size();
@@ -350,7 +367,7 @@ public class MonitoringService {
     // KPI 4: Proporción de emergencias cerradas con cobertura total vs. cobertura parcial
     private Kpi4CoberturaDto calcularKpi4Cobertura(List<EmergenciaAnalitica> dataset) {
         List<EmergenciaAnalitica> evaluables = dataset.stream()
-                .filter(e -> e.estaCerradaOAdjudicada() && !e.lotes().isEmpty())
+                .filter(e -> e.estaFinalizadaOAdjudicada() && !e.lotes().isEmpty())
                 .toList();
 
         int total = evaluables.size();
@@ -443,23 +460,24 @@ public class MonitoringService {
                 .average()
                 .orElse(0.0);
 
-        DateTimeFormatter ymFmt = DateTimeFormatter.ofPattern("yyyy-MM");
-        Map<String, List<Double>> porPeriodo = new TreeMap<>();
-
-        for (EmergenciaAnalitica e : adjudicadas) {
-            String periodo = e.fechaCreacion() != null ? e.fechaCreacion().format(ymFmt) : "Sin fecha";
-            porPeriodo.computeIfAbsent(periodo, k -> new ArrayList<>()).add(e.horasHastaAdjudicacion());
-        }
-
-        List<Kpi6TendenciaPuntoDto> serie = porPeriodo.entrySet().stream()
-                .map(entry -> new Kpi6TendenciaPuntoDto(
-                        entry.getKey(),
-                        redondear(entry.getValue().stream().mapToDouble(Double::doubleValue).average().orElse(0.0)),
-                        entry.getValue().size()
+        List<Kpi6TendenciaPuntoDto> puntos = adjudicadas.stream()
+                .sorted(Comparator.comparing(
+                        EmergenciaAnalitica::fechaCreacion,
+                        Comparator.nullsLast(Comparator.naturalOrder())
                 ))
+                .map(e -> {
+                    double realHs = redondear(e.horasHastaAdjudicacion());
+                    double slaHs = switch (e.nivelGravedad()) {
+                        case "ALTA" -> 2.0;
+                        case "MEDIA" -> 6.0;
+                        default -> 12.0;
+                    };
+                    String label = "#" + e.id() + " (" + e.nivelGravedad() + ")";
+                    return new Kpi6TendenciaPuntoDto(label, realHs, slaHs);
+                })
                 .toList();
 
-        return new Kpi6AdjudicacionDto(redondear(promGlobal), serie);
+        return new Kpi6AdjudicacionDto(redondear(promGlobal), puntos);
     }
 
     private record CacheEntry<T>(T payload, Instant expiresAt) {
@@ -550,10 +568,15 @@ public class MonitoringService {
 
         List<ActivityMetricBamDto> metricasActividades = calcularPromediosActividadesActivas(bonita, activeCaseIds);
 
-        double tiempoMedioGlobal = metricasActividades.isEmpty()
+        long totalInstanciasCompletadas = metricasActividades.stream()
+                .mapToLong(ActivityMetricBamDto::instanciasCompletadas)
+                .sum();
+
+        double tiempoMedioGlobal = totalInstanciasCompletadas == 0
                 ? 0.0
-                : redondear(metricasActividades.stream()
-                        .mapToDouble(ActivityMetricBamDto::tiempoPromedioMinutos)
+                : redondear(bonita.completedActivityDurations().stream()
+                        .filter(d -> activeCaseIds.contains(d.caseId()))
+                        .mapToDouble(BonitaMonitoringClient.CompletedActivityDuration::durationMinutes)
                         .average()
                         .orElse(0.0));
 
@@ -579,28 +602,18 @@ public class MonitoringService {
 
     private List<ActivityMetricBamDto> calcularPromediosActividadesActivas(
             BonitaLiveSnapshot bonita, Set<String> activeCaseIds) {
-        if (!bonita.connected() || bonita.completedFlowNodes().isEmpty()) {
+        if (!bonita.connected() || activeCaseIds.isEmpty() || bonita.completedActivityDurations().isEmpty()) {
             return List.of();
         }
 
-        // Priorizamos nodos pertenecientes a casos activos; si aún no tienen tareas cerradas, usamos todos los recientes
-        List<JsonNode> relevantes = bonita.completedFlowNodes().stream()
-                .filter(n -> activeCaseIds.contains(n.path("caseId").asText("")))
-                .toList();
-
-        if (relevantes.isEmpty()) {
-            relevantes = bonita.completedFlowNodes();
-        }
-
         Map<String, List<Double>> duracionesPorActividad = new LinkedHashMap<>();
-        for (JsonNode node : relevantes) {
-            String type = node.path("type").asText("");
-            if (!type.contains("USER_TASK") && !type.contains("HUMAN_TASK") && !type.isEmpty()) {
+        for (var item : bonita.completedActivityDurations()) {
+            if (!activeCaseIds.contains(item.caseId())) {
                 continue;
             }
-            String nombre = node.path("displayName").asText(node.path("name").asText("Actividad"));
-            double duracionMin = bonitaClient.calculateNodeDurationMinutes(node);
-            duracionesPorActividad.computeIfAbsent(nombre, k -> new ArrayList<>()).add(duracionMin);
+            duracionesPorActividad
+                    .computeIfAbsent(item.activityName(), k -> new ArrayList<>())
+                    .add(item.durationMinutes());
         }
 
         return duracionesPorActividad.entrySet().stream()

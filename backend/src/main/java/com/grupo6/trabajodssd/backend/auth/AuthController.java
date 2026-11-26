@@ -48,9 +48,7 @@ public class AuthController {
 
         HttpHeaders auth = null;
         try {
-            if (usuario.getRol() != Rol.DIRECTIVO) {
-                auth = bonitaService.login(usuario.getUsuario(), usuario.getContra());
-            }
+            auth = bonitaService.login(usuario.getUsuario(), usuario.getContra());
 
             List<String> roles = List.of(usuario.getRol().name());
             String token = jwtUtil.generateToken(usuario.getUsuario(), usuario.getContra(), roles);

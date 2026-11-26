@@ -5,7 +5,7 @@ import { login } from '@/api/authService.js'
 
 const router = useRouter()
 
-const email = ref('')
+const username = ref('')
 const password = ref('')
 const isLoading = ref(false)
 const errorMessage = ref('')
@@ -15,7 +15,7 @@ const handleLogin = async () => {
   errorMessage.value = ''
 
   try {
-    const data = await login(email.value.trim(), password.value)
+    const data = await login(username.value.trim(), password.value)
     const rutas = router.getRoutes()
     const rutaDestino = rutas.find((r) => r.meta?.isHome && r.meta?.rolesPermitidos?.includes(data?.rol))?.name
       || rutas.find((r) => r.meta?.rolesPermitidos?.includes(data?.rol))?.name
@@ -94,18 +94,18 @@ const handleLogin = async () => {
           <form class="login-form" @submit.prevent="handleLogin">
 
             <div class="form-group">
-              <label for="email">Correo electrónico o usuario</label>
-              <input
-                id="email"
-                v-model="email"
-                name="email"
-                type="text"
-                autocomplete="username"
-                placeholder="nombre@organizacion.org o usuario"
-                required
-                :disabled="isLoading"
-              >
-            </div>
+			  <label for="username">Usuario</label>
+			  <input
+				id="username"
+				v-model="username"
+				name="username"
+				type="text"
+				autocomplete="username"
+				placeholder="Ej. lucas.op"
+				required
+				:disabled="isLoading"
+			  >
+			</div>
 
             <div class="form-group">
               <label for="password">Contraseña</label>
