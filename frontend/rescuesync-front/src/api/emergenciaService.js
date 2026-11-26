@@ -82,3 +82,8 @@ export async function completarMonitoreo(emergenciaId) {
 	const response = await api.post(`/emergencias/${emergenciaId}/completar-monitoreo`)
 	return response.data
 }
+
+export const getTodasLasOfertas = async () => {
+    const response = await api.get('/ofertas')
+    return response.data
+}

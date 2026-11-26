@@ -76,10 +76,10 @@ const miParticipacion = computed(() => {
 })
 
 const esEditable = computed(() =>
-	Boolean(
-		ofertaSeleccionada.value &&
-		ofertaSeleccionada.value.estado !== 'FINALIZADA'
-	)
+    Boolean(
+        ofertaSeleccionada.value &&
+        ofertaSeleccionada.value.estado === 'REGISTRADA'
+    )
 )
 
 const puedeFinalizar = computed(() =>
@@ -408,6 +408,13 @@ onMounted(async () => {
 							readonly
 						>
 					</label>
+
+					<div
+						v-if="!esEditable"
+						class="feedback-message warning-message"
+					>
+						No es posible modificar la oferta debido a que ya fue aceptada.
+					</div>
 
 					<label>
 						{{ esTitular ? 'Recurso ofrecido' : 'Recurso que aporta tu organización' }}
