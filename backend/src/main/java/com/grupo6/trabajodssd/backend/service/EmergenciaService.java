@@ -2,13 +2,7 @@ package com.grupo6.trabajodssd.backend.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.grupo6.trabajodssd.backend.dto.EmergenciaDetalleDto;
-import com.grupo6.trabajodssd.backend.dto.LoteResponseDto;
-import com.grupo6.trabajodssd.backend.dto.MonitoreoEmergenciaResponseDto;
-import com.grupo6.trabajodssd.backend.dto.MonitoreoOfertaItemDto;
-import com.grupo6.trabajodssd.backend.dto.OfertaParticipanteResponseDto;
-import com.grupo6.trabajodssd.backend.dto.OfertaResponseDto;
-import com.grupo6.trabajodssd.backend.dto.RecursoLiberarDto;
+import com.grupo6.trabajodssd.backend.dto.*;
 import com.grupo6.trabajodssd.backend.jwt.JwtUtil;
 import com.grupo6.trabajodssd.backend.models.Emergencia;
 import com.grupo6.trabajodssd.backend.models.Lote;
@@ -47,12 +41,8 @@ public class EmergenciaService {
     private final OfertaRepository ofertaRepository;
     private final BonitaService bonitaService;
     private final JwtUtil jwtUtil;
-
     private final RestTemplate restTemplate = new RestTemplate();
     private final ObjectMapper objectMapper = new ObjectMapper();
-    private final OngNacionalRepository ongNacionalRepository;
-    private final InventarioNacionalService inventarioNacionalService;
-    private final ValidacionOngService validacionOngService;
     private final LoteRepository loteRepository;
 
     private static final String TAREA_CAMINO_ALTERNATIVO =
@@ -84,61 +74,47 @@ public class EmergenciaService {
         Emergencia em = emergenciaRepository.findByCaseId(caseId)
                 .orElseThrow(() -> new RuntimeException("Emergencia no encontrada con CaseId de Bonita: " + caseId));
 
+        em.setEstado(EstadoEmergencia.EVALUANDO);
+        emergenciaRepository.save(em);
+
+        return mapearADetalleDto(em);
+    }
+
+    @Transactional
+    public EmergenciaDetalleDto procesarResultadoValidacion(String caseId, ResultadoValidacionRequestDto request) {
+        Emergencia em = emergenciaRepository.findByCaseId(caseId)
+                .orElseThrow(() -> new RuntimeException("Emergencia no encontrada con CaseId de Bonita: " + caseId));
+
+        Map<Long, ResultadoValidacionOfertaDto> resultadosPorOfertaId = (request != null && request.resultados() != null)
+                ? request.resultados().stream()
+                .filter(r -> r.ofertaId() != null)
+                .collect(Collectors.toMap(
+                        ResultadoValidacionOfertaDto::ofertaId,
+                        r -> r,
+                        (a, b) -> b
+                ))
+                : Map.of();
+
         if (em.getLotes() != null) {
             for (Lote lote : em.getLotes()) {
                 int cubiertaValida = 0;
                 if (lote.getOfertas() != null) {
                     for (Oferta oferta : lote.getOfertas()) {
-                        var ongOpt = oferta.getOngUsuario() != null
-                                ? ongNacionalRepository.findByUsernameResponsable(oferta.getOngUsuario())
-                                : java.util.Optional.<com.grupo6.trabajodssd.backend.models.OngNacional>empty();
-
-                        if (ongOpt.isPresent()) {
-                            var eval = inventarioNacionalService.validarOngEnSistemaNacional(
-                                    ongOpt.get(),
-                                    lote.getId(),
-                                    lote.getCategoria(),
-                                    oferta.getCantidadTitular(),
-                                    validacionOngService
+                        ResultadoValidacionOfertaDto eval = resultadosPorOfertaId.get(oferta.getId());
+                        if (eval != null) {
+                            oferta.setNivelCompetencia(eval.nivelCompetencia() != null ? eval.nivelCompetencia() : 1);
+                            oferta.setNivelRiesgo(eval.nivelRiesgo() != null ? eval.nivelRiesgo() : "BAJO");
+                            oferta.setHabilitada(Boolean.TRUE.equals(eval.habilitada()));
+                            oferta.setObservacionesValidacion(
+                                    eval.observaciones() != null && !eval.observaciones().isBlank()
+                                            ? eval.observaciones()
+                                            : "Evaluada por Sistema Nacional"
                             );
-
-                            boolean habilitadaTotal = eval.habilitada();
-                            int competenciaMax = eval.nivelCompetencia();
-                            String riesgoMax = eval.nivelRiesgo();
-                            List<String> obsList = new ArrayList<>();
-                            obsList.add(eval.observaciones());
-
-                            if (oferta.getParticipantes() != null) {
-                                for (OfertaParticipante p : oferta.getParticipantes()) {
-                                    if (p.getEstado() != EstadoParticipacion.ACEPTADA) continue;
-                                    var socioOpt = ongNacionalRepository.findByUsernameResponsable(p.getOngUsuario());
-                                    if (socioOpt.isPresent()) {
-                                        var evalSocio = inventarioNacionalService.validarOngEnSistemaNacional(
-                                                socioOpt.get(),
-                                                lote.getId(),
-                                                lote.getCategoria(),
-                                                p.getCantidadOfrecida(),
-                                                validacionOngService
-                                        );
-                                        if (!evalSocio.habilitada()) {
-                                            habilitadaTotal = false;
-                                            riesgoMax = "CRITICO";
-                                        }
-                                        competenciaMax = Math.max(competenciaMax, evalSocio.nivelCompetencia());
-                                        obsList.add(p.getOngNombre() + ": " + evalSocio.observaciones());
-                                    }
-                                }
-                            }
-
-                            oferta.setNivelCompetencia(competenciaMax);
-                            oferta.setNivelRiesgo(riesgoMax);
-                            oferta.setHabilitada(habilitadaTotal);
-                            oferta.setObservacionesValidacion(String.join(" | ", obsList));
                             ofertaRepository.save(oferta);
                         }
 
                         if (Boolean.TRUE.equals(oferta.getHabilitada())) {
-                            cubiertaValida += oferta.getCantidadTotalConsorcio();
+                            cubiertaValida += oferta.getCantidadOfrecida() != null ? oferta.getCantidadOfrecida() : 0;
                         }
                     }
                 }
@@ -330,7 +306,7 @@ public class EmergenciaService {
                 oferta.getOngUsuario(),
                 oferta.getOngNombre(),
                 oferta.getRecursoOfrecido(),
-                oferta.getCantidadTotalConsorcio(),
+                oferta.getCantidadOfrecida(),
                 p.getOngUsuario(),
                 p.getOngNombre(),
                 p.getRecursoOfrecido(),
@@ -344,22 +320,15 @@ public class EmergenciaService {
 
     public OfertaResponseDto mapearOfertaADto(Oferta oferta) {
         String ongNombre = oferta.getOngNombre();
-        String detalleConsorcio = null;
-
         if (oferta.esConsorcio()) {
             List<String> nombres = new ArrayList<>();
-            List<String> detalles = new ArrayList<>();
             nombres.add(oferta.getOngNombre());
-            detalles.add(oferta.getOngNombre() + ": " + oferta.getRecursoOfrecido() + " (" + oferta.getCantidadTitular() + ")");
-
             for (OfertaParticipante p : oferta.getParticipantes()) {
                 if (p.getEstado() == EstadoParticipacion.ACEPTADA) {
                     nombres.add(p.getOngNombre());
-                    detalles.add(p.getOngNombre() + ": " + p.getRecursoOfrecido() + " (" + p.getCantidadOfrecida() + ")");
                 }
             }
             ongNombre = String.join(" + ", nombres) + " (Consorcio)";
-            detalleConsorcio = String.join(" + ", detalles);
         }
 
         List<OfertaParticipanteResponseDto> participantesDto = oferta.getParticipantes() != null
@@ -388,9 +357,7 @@ public class EmergenciaService {
                 .ongUsuario(oferta.getOngUsuario())
                 .ongNombre(ongNombre)
                 .recursoOfrecido(oferta.getRecursoOfrecido())
-                .cantidadOfrecida(oferta.getCantidadTotalConsorcio())
-                .cantidadTitular(oferta.getCantidadTitular())
-                .detalleRecursosConsorcio(detalleConsorcio)
+                .cantidadOfrecida(oferta.getCantidadOfrecida())
                 .observaciones(oferta.getObservaciones())
                 .fechaCreacion(oferta.getFechaCreacion())
                 .estado(oferta.getEstado())
@@ -438,25 +405,33 @@ public class EmergenciaService {
                             lote.getNombre(),
                             o.getOngNombre(),
                             o.getRecursoOfrecido(),
-                            o.getCantidadTotalConsorcio(),
+                            o.getCantidadOfrecida(),
                             estaFinalizada ? "FINALIZADA" : "EN_CURSO",
                             o.getFechaFinalizacion()
                     ));
 
-                    if (o.getRecursoNacionalId() != null && o.getCantidadTitular() > 0) {
-                        aLiberar.add(new RecursoLiberarDto(
-                                o.getRecursoNacionalId(),
-                                o.getCantidadTitular(),
-                                Boolean.TRUE.equals(o.getEsConsumible())
-                        ));
+                    if (o.getRecursoNacionalId() != null) {
+                        int cantTitular = (o.getCantidadOfrecida() != null) ? o.getCantidadOfrecida() : 0;
+                        if (o.getParticipantes() != null) {
+                            int aporteSocios = o.getParticipantes().stream()
+                                    .filter(p -> p.getEstado() == EstadoParticipacion.ACEPTADA
+                                            && p.getCantidadOfrecida() != null)
+                                    .mapToInt(OfertaParticipante::getCantidadOfrecida)
+                                    .sum();
+                            cantTitular = Math.max(0, cantTitular - aporteSocios);
+                        }
+                        if (cantTitular > 0) {
+                            aLiberar.add(new RecursoLiberarDto(
+                                    o.getRecursoNacionalId(),
+                                    cantTitular,
+                                    Boolean.TRUE.equals(o.getEsConsumible())
+                            ));
+                        }
                     }
 
                     if (o.getParticipantes() != null) {
                         for (OfertaParticipante p : o.getParticipantes()) {
-                            if (p.getEstado() == EstadoParticipacion.ACEPTADA
-                                    && p.getRecursoNacionalId() != null
-                                    && p.getCantidadOfrecida() != null
-                                    && p.getCantidadOfrecida() > 0) {
+                            if (p.getEstado() == EstadoParticipacion.ACEPTADA && p.getRecursoNacionalId() != null) {
                                 aLiberar.add(new RecursoLiberarDto(
                                         p.getRecursoNacionalId(),
                                         p.getCantidadOfrecida(),
@@ -631,40 +606,43 @@ public class EmergenciaService {
         String caseId = emergencia.getCaseId();
         String[] creds = extraerCredencialesBonita(authHeader);
 
+        // Consolidar estado de ofertas y calcular la lista de recursos a liberar para Bonita BPM
+        MonitoreoEmergenciaResponseDto monitoreo = obtenerMonitoreoYEstadoCierre(emergencia);
+        List<RecursoLiberarDto> aLiberar = monitoreo.recursosALiberar() != null
+                ? monitoreo.recursosALiberar()
+                : List.of();
+
         if (caseId != null && !caseId.isBlank()) {
-            // 1. Marcar ofertasFinalizadas = true en Bonita con el usuario logueado
+            try {
+                // 1. Enviar a Bonita el JSON con los recursos a liberar para su Service Task
+                String jsonLiberacion = objectMapper.writeValueAsString(Map.of("recursos", aLiberar));
+                bonitaService.actualizarVariableCaso(
+                        caseId,
+                        "recursosALiberar",
+                        jsonLiberacion,
+                        "java.lang.String",
+                        creds[0],
+                        creds[1]
+                );
+            } catch (Exception e) {
+                throw new IllegalStateException(
+                        "Error al enviar los recursos a liberar a Bonita BPM: " + e.getMessage(), e
+                );
+            }
+
+            // 2. Marcar ofertasFinalizadas = true en Bonita con el usuario logueado
             bonitaService.actualizarVariableBooleana(caseId, "ofertasFinalizadas", true, creds[0], creds[1]);
 
-            // 2. Completar la tarea del Coordinador si seguía abierta
+            // 3. Completar la tarea del Coordinador si seguía abierta
             bonitaService.completarTareaSiExiste(caseId, "7. Monitorear Ejecución en Terreno", creds[0], creds[1]);
         }
 
-        // 3. Liberar recursos comprometidos en API-Cloud
-        MonitoreoEmergenciaResponseDto monitoreo = obtenerMonitoreoYEstadoCierre(emergencia);
-        if (monitoreo.recursosALiberar() != null && !monitoreo.recursosALiberar().isEmpty()) {
-            List<Map<String, Object>> payloadLiberacion = monitoreo.recursosALiberar().stream()
-                    .map(r -> Map.<String, Object>of(
-                            "recursoId", r.recursoId(),
-                            "cantidad", r.cantidad(),
-                            "esConsumible", r.esConsumible()
-                    ))
-                    .toList();
-            inventarioNacionalService.liberarRecursos(payloadLiberacion);
-        }
-
-        for (Oferta oferta : ofertasEmergencia) {
-            if (oferta.getEstado() == OfertaEstado.REGISTRADA) {
-                oferta.setEstado(OfertaEstado.RECHAZADA);
-                ofertaRepository.save(oferta);
-            }
-        }
-
         emergencia.setEstado(EstadoEmergencia.FINALIZADA);
-        
         if (emergencia.getFechaCierre() == null) {
             emergencia.setFechaCierre(LocalDateTime.now());
         }
-        log.info("Emergencia ID {} (caseId {}) finalizada completamente en Web y Bonita BPM.", emergenciaId, caseId);
+        log.info("Emergencia ID {} (caseId {}) finalizada en Web y delegada a Bonita BPM para liberar recursos.",
+                emergenciaId, caseId);
         return emergenciaRepository.save(emergencia);
     }
 
@@ -724,8 +702,17 @@ public class EmergenciaService {
                 throw new IllegalStateException("La oferta #" + oferta.getId() + " no está habilitada por el Sistema Nacional.");
             }
 
-            if (oferta.getRecursoNacionalId() != null && oferta.getCantidadTitular() > 0) {
-                itemsABloquear.add(new ItemBloqueo(oferta.getRecursoNacionalId(), oferta.getCantidadTitular()));
+            int cantidadTitular = oferta.getCantidadOfrecida() != null ? oferta.getCantidadOfrecida() : 0;
+            if (oferta.getParticipantes() != null) {
+                int aporteSocios = oferta.getParticipantes().stream()
+                        .filter(p -> p.getEstado() == EstadoParticipacion.ACEPTADA && p.getCantidadOfrecida() != null)
+                        .mapToInt(OfertaParticipante::getCantidadOfrecida)
+                        .sum();
+                cantidadTitular = Math.max(0, cantidadTitular - aporteSocios);
+            }
+
+            if (oferta.getRecursoNacionalId() != null && cantidadTitular > 0) {
+                itemsABloquear.add(new ItemBloqueo(oferta.getRecursoNacionalId(), cantidadTitular));
             }
 
             if (oferta.getParticipantes() != null) {
@@ -740,69 +727,59 @@ public class EmergenciaService {
             }
         }
 
-        List<RecursoLiberarDto> bloqueadosEnCloud = new ArrayList<>();
-        try {
-            for (ItemBloqueo item : itemsABloquear) {
-                inventarioNacionalService.validarDisponibilidadRecurso(item.recursoId(), item.cantidad());
-                inventarioNacionalService.bloquearRecursoEnCloud(item.recursoId(), item.cantidad());
-                bloqueadosEnCloud.add(new RecursoLiberarDto(item.recursoId(), item.cantidad(), false));
-            }
+        for (Oferta oferta : seleccionadas) {
+            oferta.setEstado(OfertaEstado.ADJUDICADA);
+            ofertaRepository.save(oferta);
+        }
 
-            for (Oferta oferta : seleccionadas) {
-                oferta.setEstado(OfertaEstado.ADJUDICADA);
-                ofertaRepository.save(oferta);
+        // Recalcular cantidadCubierta de cada lote según lo efectivamente adjudicado
+        if (emergencia.getLotes() != null) {
+            for (Lote lote : emergencia.getLotes()) {
+                int cubiertoAdjudicado = ofertaRepository.findByLoteId(lote.getId()).stream()
+                        .filter(o -> o.getEstado() == OfertaEstado.ADJUDICADA)
+                        .mapToInt(o -> o.getCantidadOfrecida() != null ? o.getCantidadOfrecida() : 0)
+                        .sum();
+                lote.setCantidadCubierta(cubiertoAdjudicado);
+                loteRepository.save(lote);
             }
+        }
 
-            for (Oferta oferta : ofertasEmergencia) {
-                if (!ofertaIds.contains(oferta.getId()) && oferta.getEstado() == OfertaEstado.REGISTRADA) {
-                    oferta.setEstado(OfertaEstado.RECHAZADA);
-                    ofertaRepository.save(oferta);
+        emergencia.setEstado(EstadoEmergencia.ADJUDICADA);
+        emergenciaRepository.save(emergencia);
+
+        if (emergencia.getCaseId() != null && !emergencia.getCaseId().isBlank()) {
+            HttpHeaders auth = null;
+            try {
+                String[] creds = extraerCredencialesBonita(authHeader);
+                auth = bonitaService.login(creds[0], creds[1]);
+
+                String payloadBloqueo = objectMapper.writeValueAsString(Map.of("recursos", itemsABloquear));
+                bonitaService.actualizarVariableProceso(
+                        auth,
+                        emergencia.getCaseId(),
+                        "recursosABloquear",
+                        payloadBloqueo,
+                        "java.lang.String"
+                );
+
+                bonitaService.completarTarea(
+                        auth,
+                        emergencia.getCaseId(),
+                        "5. Adjudicar Ofertas Validadas",
+                        creds[0]
+                );
+            } catch (Exception e) {
+                if (e instanceof RuntimeException re) {
+                    throw re;
+                }
+                throw new IllegalStateException(
+                        "Error al enviar la adjudicación y los recursos a bloquear a Bonita BPM: " + e.getMessage(), e
+                );
+            } finally {
+                if (auth != null) {
+                    bonitaService.logout(auth);
                 }
             }
-
-            // Recalcular cantidadCubierta de cada lote según lo efectivamente adjudicado
-            if (emergencia.getLotes() != null) {
-                for (Lote lote : emergencia.getLotes()) {
-                    int cubiertoAdjudicado = ofertaRepository.findByLoteId(lote.getId()).stream()
-                            .filter(o -> o.getEstado() == OfertaEstado.ADJUDICADA)
-                            .mapToInt(Oferta::getCantidadTotalConsorcio)
-                            .sum();
-                    lote.setCantidadCubierta(cubiertoAdjudicado);
-                    loteRepository.save(lote);
-                }
-            }
-
-            emergencia.setEstado(EstadoEmergencia.ADJUDICADA);
-            emergencia.setFechaAdjudicacion(LocalDateTime.now());
-            emergenciaRepository.save(emergencia);
-
-            if (emergencia.getCaseId() != null && !emergencia.getCaseId().isBlank()) {
-                HttpHeaders auth = null;
-                try {
-                    String[] creds = extraerCredencialesBonita(authHeader);
-                    auth = bonitaService.login(creds[0], creds[1]);
-                    bonitaService.completarTarea(
-                            auth,
-                            emergencia.getCaseId(),
-                            "5. Adjudicar Ofertas Validadas",
-                            creds[0]
-                    );
-                } finally {
-                    if (auth != null) {
-                        bonitaService.logout(auth);
-                    }
-                }
-            }
-        } catch (Exception e) {
-            if (!bloqueadosEnCloud.isEmpty()) {
-                inventarioNacionalService.liberarRecursos(bloqueadosEnCloud);
-            }
-            if (e instanceof RuntimeException re) {
-                throw re;
-            }
-            throw new IllegalStateException(
-                    "Error al adjudicar ofertas y comprometer recursos: " + e.getMessage(), e
-            );
         }
 
         return obtenerPorId(emergenciaId);

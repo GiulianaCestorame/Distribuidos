@@ -35,14 +35,13 @@ public class OfertaService {
     private final LoteRepository loteRepository;
     private final OfertaRepository ofertaRepository;
     private final OfertaParticipanteRepository ofertaParticipanteRepository;
-    private final InventarioNacionalService inventarioNacionalService;
     private final EmergenciaService emergenciaService;
     private final OfertaVersionRepository ofertaVersionRepository;
     private final BonitaService bonitaService;
     private final JwtUtil jwtUtil;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final OngNacionalRepository ongNacionalRepository;
-    private final ValidacionOngService validacionOngService;
+
 
     @Transactional
     public OfertaResponseDto registrarOferta(Long loteId, OfertaRequestDto dto, String ongUsuario) {
@@ -61,21 +60,6 @@ public class OfertaService {
                     + lote.getEmergencia().getEstado());
         }
 
-        if (dto.getRecursoNacionalId() != null) {
-            inventarioNacionalService.validarDisponibilidadRecurso(
-                    dto.getRecursoNacionalId(),
-                    dto.getCantidadOfrecida()
-            );
-        }
-
-        var evaluacion = inventarioNacionalService.validarOngEnSistemaNacional(
-                ong,
-                lote.getId(),
-                lote.getCategoria(),
-                dto.getCantidadOfrecida(),
-                validacionOngService
-        );
-
         Oferta oferta = new Oferta(
                 lote,
                 ong.getNombre(),
@@ -87,21 +71,17 @@ public class OfertaService {
         oferta.setEstado(OfertaEstado.REGISTRADA);
         oferta.setRecursoNacionalId(dto.getRecursoNacionalId());
         oferta.setEsConsumible(Boolean.TRUE.equals(dto.getEsConsumible()));
-        oferta.setNivelCompetencia(evaluacion.nivelCompetencia());
-        oferta.setNivelRiesgo(evaluacion.nivelRiesgo());
-        oferta.setHabilitada(evaluacion.habilitada());
-        oferta.setObservacionesValidacion(evaluacion.observaciones());
+        oferta.setHabilitada(null);
+        oferta.setObservacionesValidacion("Pendiente de validación por Sistema Nacional (Bonita BPM)");
+
+        int cubiertaActual = lote.getCantidadCubierta() != null ? lote.getCantidadCubierta() : 0;
+        lote.setCantidadCubierta(cubiertaActual + dto.getCantidadOfrecida());
+        loteRepository.save(lote);
 
         Oferta guardada = ofertaRepository.save(oferta);
 
-        if (evaluacion.habilitada()) {
-            int actualCubierto = lote.getCantidadCubierta() != null ? lote.getCantidadCubierta() : 0;
-            lote.setCantidadCubierta(actualCubierto + dto.getCantidadOfrecida());
-            loteRepository.save(lote);
-        }
-
-        log.info("Oferta registrada para Lote ID {}. ONG: {} (Competencia: {}, Riesgo: {}, Habilitada: {})",
-                loteId, ong.getNombre(), evaluacion.nivelCompetencia(), evaluacion.nivelRiesgo(), evaluacion.habilitada());
+        log.info("Oferta ID {} registrada para Lote ID {} por {}. Queda pendiente de validación en Bonita BPM.",
+                guardada.getId(), loteId, ong.getNombre());
 
         return emergenciaService.mapearOfertaADto(guardada);
     }
@@ -190,16 +170,6 @@ public class OfertaService {
             );
         }
 
-        Long recursoIdAValidar = dto.recursoNacionalId() != null
-                ? dto.recursoNacionalId()
-                : (esTitular ? oferta.getRecursoNacionalId() : null);
-
-        if (recursoIdAValidar != null) {
-            inventarioNacionalService.validarDisponibilidadRecurso(
-                    recursoIdAValidar,
-                    dto.cantidadOfrecida()
-            );
-        }
 
         if (esTitular) {
             ofertaVersionRepository.save(
@@ -512,12 +482,7 @@ public class OfertaService {
             throw new IllegalStateException("No se pueden aceptar invitaciones porque la convocatoria no está abierta.");
         }
 
-        if (dto.recursoNacionalId() != null) {
-            inventarioNacionalService.validarDisponibilidadRecurso(
-                    dto.recursoNacionalId(),
-                    dto.cantidadOfrecida()
-            );
-        }
+
 
         participante.setEstado(EstadoParticipacion.ACEPTADA);
         participante.setRecursoOfrecido(dto.recursoOfrecido().trim());
