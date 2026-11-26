@@ -5,22 +5,16 @@ import { useMonitoringStore } from '@/stores/monitoringStore.js'
 
 const store = useMonitoringStore()
 
-// KPI 1: Barras agrupadas (Tiempo medio vs SLA objetivo por gravedad)
+// KPI 1: Barras verticales (Cantidad de emergencias finalizadas por gravedad)
 const kpi1ChartData = computed(() => {
 	const items = store.biData?.kpi1ResolucionPorGravedad || []
 	return {
-		labels: items.map((i) => `${i.gravedad} (${i.tasaCumplimientoPct}% en término)`),
+		labels: items.map((i) => i.gravedad),
 		datasets: [
 			{
-				label: 'Tiempo medio real (hs)',
-				data: items.map((i) => i.tiempoMedioHoras),
-				backgroundColor: '#173b32',
-				borderRadius: 3
-			},
-			{
-				label: 'SLA objetivo (hs)',
-				data: items.map((i) => i.slaObjetivoHoras),
-				backgroundColor: '#dfa04a',
+				label: 'Emergencias finalizadas',
+				data: items.map((i) => i.totalCerradas),
+				backgroundColor: ['#aa6252', '#dfa04a', '#4b8564'],
 				borderRadius: 3
 			}
 		]
@@ -127,6 +121,18 @@ const baseCartesianOptions = {
 	}
 }
 
+const kpi1ChartOptions = {
+	...baseCartesianOptions,
+	plugins: { legend: { display: false } },
+	scales: {
+		...baseCartesianOptions.scales,
+		y: {
+			...baseCartesianOptions.scales.y,
+			ticks: { color: '#6d7b73', font: { size: 11 }, precision: 0 }
+		}
+	}
+}
+
 const horizontalBarOptions = {
 	...baseCartesianOptions,
 	indexAxis: 'y',
@@ -159,8 +165,8 @@ const circularOptions = {
 		<article class="kpi-card">
 			<header class="kpi-header">
 				<div>
-					<span class="kpi-tag">KPI 01 · Cumplimiento SLA</span>
-					<h3>Resolución en Término por Gravedad</h3>
+					<span class="kpi-tag">KPI 01 · Emergencias Finalizadas</span>
+					<h3>Emergencias Finalizadas por Gravedad</h3>
 				</div>
 			</header>
 
@@ -171,13 +177,13 @@ const circularOptions = {
 					class="mini-pill"
 				>
 					<span>{{ item.gravedad }}</span>
-					<strong>{{ item.tasaCumplimientoPct }}%</strong>
-					<small>{{ item.enTermino }}/{{ item.totalCerradas }} en término</small>
+					<strong>{{ item.totalCerradas }}</strong>
+					<small>{{ item.totalCerradas === 1 ? 'finalizada' : 'finalizadas' }}</small>
 				</div>
 			</div>
 
 			<div class="chart-wrapper">
-				<BaseChart :data="kpi1ChartData" :options="baseCartesianOptions" type="bar"/>
+				<BaseChart :data="kpi1ChartData" :options="kpi1ChartOptions" type="bar"/>
 			</div>
 		</article>
 

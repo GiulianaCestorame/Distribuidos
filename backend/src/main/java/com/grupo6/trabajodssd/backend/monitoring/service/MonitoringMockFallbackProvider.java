@@ -36,8 +36,12 @@ public class MonitoringMockFallbackProvider {
             List<LoteAnalitico> lotes,
             List<OfertaAnalitica> ofertas
     ) {
-        public boolean estaCerradaOAdjudicada() {
-            return "ADJUDICADA".equals(estado) || "FINALIZADA".equals(estado);
+        public boolean estaFinalizada() {
+            return "FINALIZADA".equals(estado);
+        }
+
+        public boolean estaFinalizadaOAdjudicada() {
+            return "ADJUDICADA".equals(estado) || this.estaFinalizada();
         }
 
         public double porcentajeCobertura() {

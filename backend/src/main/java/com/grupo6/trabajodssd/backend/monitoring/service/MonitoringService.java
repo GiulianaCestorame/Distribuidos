@@ -167,7 +167,7 @@ public class MonitoringService {
             ));
         }
 
-        boolean hayCerradasReales = lista.stream().anyMatch(EmergenciaAnalitica::estaCerradaOAdjudicada);
+        boolean hayCerradasReales = lista.stream().anyMatch(EmergenciaAnalitica::estaFinalizadaOAdjudicada);
         if (properties.isMockMissingStages() && !hayCerradasReales) {
             lista.addAll(mockFallbackProvider.generarCasosHistoricosSimulados());
         }
@@ -211,7 +211,7 @@ public class MonitoringService {
             };
 
             List<EmergenciaAnalitica> cerradas = dataset.stream()
-                    .filter(e -> e.nivelGravedad().equals(niv) && e.estaCerradaOAdjudicada())
+                    .filter(e -> e.nivelGravedad().equals(niv) && e.estaFinalizada())
                     .toList();
 
             int total = cerradas.size();
@@ -350,7 +350,7 @@ public class MonitoringService {
     // KPI 4: Proporción de emergencias cerradas con cobertura total vs. cobertura parcial
     private Kpi4CoberturaDto calcularKpi4Cobertura(List<EmergenciaAnalitica> dataset) {
         List<EmergenciaAnalitica> evaluables = dataset.stream()
-                .filter(e -> e.estaCerradaOAdjudicada() && !e.lotes().isEmpty())
+                .filter(e -> e.estaFinalizadaOAdjudicada() && !e.lotes().isEmpty())
                 .toList();
 
         int total = evaluables.size();
